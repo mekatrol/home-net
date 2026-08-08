@@ -1,3 +1,7 @@
 __pycache__/
 device-mirror/
 devices/led-sequence-server/src/LedSequence.Api/wwwroot/*
+devices/led-controller/build-esp32c6/
+devices/led-controller/build-esp32s3/
+devices/led-controller/sdkconfig*
+
