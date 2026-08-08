@@ -1,16 +1,27 @@
 import email as email_lib
 import re
+from email.message import Message
 from email.utils import getaddresses
 from pathlib import Path
 
 from watchdog_logging import email_log
 
 RECIPIENT_HEADERS = ("To", "Cc", "Bcc")
+DELIVERY_RECIPIENT_HEADERS = (
+    "X-Original-To",
+    "Delivered-To",
+    "X-GitHub-Recipient-Address",
+)
 REGEX_PREFIX = "regex:"
+RECEIVED_FOR_RE = re.compile(r"\bfor\s+<([^>\s]+@[^>\s]+)>", re.IGNORECASE)
 
 
 def _extract_recipients(source_path: Path) -> set[str]:
     msg = email_lib.message_from_bytes(source_path.read_bytes())
+    return _extract_visible_recipients(msg)
+
+
+def _extract_visible_recipients(msg: Message) -> set[str]:
     return {
         address.strip().lower()
         for _, address in getaddresses(
@@ -18,6 +29,30 @@ def _extract_recipients(source_path: Path) -> set[str]:
         )
         if address.strip()
     }
+
+
+def _extract_delivery_recipients(source_path: Path) -> set[str]:
+    msg = email_lib.message_from_bytes(source_path.read_bytes())
+    recipients = {
+        address.strip().lower()
+        for _, address in getaddresses(
+            [
+                value
+                for header in DELIVERY_RECIPIENT_HEADERS
+                for value in msg.get_all(header, [])
+            ]
+        )
+        if address.strip()
+    }
+
+    for header_value in msg.get_all("Received", []):
+        recipients.update(
+            address.strip().lower()
+            for address in RECEIVED_FOR_RE.findall(header_value)
+            if address.strip()
+        )
+
+    return recipients
 
 
 def _has_disallowed_domain(recipients: set[str], allowed_domains: set[str]) -> list[str]:
@@ -111,10 +146,13 @@ def process_email(source_path: Path, context: dict) -> bool:
         return True
 
     recipients = _extract_recipients(source_path)
+    delivery_recipients = _extract_delivery_recipients(source_path)
+    recipients_for_domain_gate = delivery_recipients or recipients
     email_log.debug(
-        "Drop detector: evaluating %s recipients=%s",
+        "Drop detector: evaluating %s recipients=%s delivery_recipients=%s",
         source_path.name,
         sorted(recipients),
+        sorted(delivery_recipients),
     )
     allowed_domains = {
         domain.strip().lower()
@@ -127,18 +165,19 @@ def process_email(source_path: Path, context: dict) -> bool:
         sorted(allowed_domains),
     )
 
-    disallowed_domains = _has_disallowed_domain(recipients, allowed_domains)
+    disallowed_domains = _has_disallowed_domain(recipients_for_domain_gate, allowed_domains)
     if disallowed_domains:
         context["drop_reason"] = {
             "type": "disallowed_domain",
             "domains": disallowed_domains,
             "recipients": sorted(recipients),
+            "checked_recipients": sorted(recipients_for_domain_gate),
         }
         context["destination_dir"] = context.get("dropped_dir")
         email_log.info(
-            "Drop detector: %s dropped for recipients=%s due to disallowed domains=%s",
+            "Drop detector: %s dropped for checked_recipients=%s due to disallowed domains=%s",
             source_path.name,
-            sorted(recipients),
+            sorted(recipients_for_domain_gate),
             disallowed_domains,
         )
         return False
