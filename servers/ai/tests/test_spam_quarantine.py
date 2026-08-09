@@ -91,6 +91,40 @@ class SpamQuarantineTest(unittest.TestCase):
             self.assertTrue((processed / "message.eml").exists())
             self.assertFalse((dropped / "message.eml").exists())
 
+    def test_redirect_to_spam_destination_moves_to_dropped_when_enabled(self) -> None:
+        from processors.redirection_detector import process_email as redirect_email
+
+        processors.SUBPROCESSORS = (("redirection detector", redirect_email),)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            root = Path(tmp_dir)
+            source = root / "message.eml"
+            processed = root / "processed"
+            dropped = root / "dropped"
+            _write_email(source)
+
+            result = processors.process_email(
+                source,
+                processed,
+                {
+                    "drop_spam": True,
+                    "dropped_dir": dropped,
+                    "redirects": {
+                        "spam@example.com": [
+                            {
+                                "type": "exact",
+                                "direction": "to",
+                                "value": "recipient@example.com",
+                            }
+                        ]
+                    },
+                },
+            )
+
+            self.assertEqual(result, dropped / "message.eml")
+            self.assertTrue((dropped / "message.eml").exists())
+            self.assertFalse((processed / "message.eml").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

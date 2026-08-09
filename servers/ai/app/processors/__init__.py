@@ -21,6 +21,7 @@ SUBPROCESSORS: tuple[tuple[str, Subprocessor], ...] = (
 )
 RECIPIENT_HEADERS = ("To", "Cc", "Bcc")
 SPAM_PROCESSOR_NAME = "spam detector"
+SPAM_DESTINATION_PROCESSOR_NAMES = {"spam detector", "redirection detector"}
 SPAM_DETECTED_KEYS = ("spam_detected", "is_spam", "detected_spam")
 
 
@@ -60,7 +61,7 @@ def process_email(
             )
             should_continue = True
 
-        if processor_name == SPAM_PROCESSOR_NAME:
+        if processor_name in SPAM_DESTINATION_PROCESSOR_NAMES:
             should_continue = _apply_spam_destination(
                 locked_path.name,
                 context,
