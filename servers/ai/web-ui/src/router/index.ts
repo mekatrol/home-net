@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import { pinia } from '@/pinia'
 import { useRedirectStore } from '@/stores/redirects'
+import AdminSettingsView from '@/views/AdminSettingsView.vue'
 import DroppedEmailsView from '@/views/DroppedEmailsView.vue'
 import RedirectConfigView from '@/views/RedirectConfigView.vue'
 import SignInView from '@/views/SignInView.vue'
@@ -26,6 +27,11 @@ const router = createRouter({
       meta: { requiresAuth: true },
       children: [
         {
+          path: 'admin',
+          name: 'admin-settings',
+          component: AdminSettingsView,
+        },
+        {
           path: 'dropped',
           name: 'dropped-emails',
           component: DroppedEmailsView,
@@ -48,7 +54,7 @@ router.beforeEach((to) => {
   }
 
   if (to.meta.guestOnly && redirectStore.isAuthenticated) {
-    return { name: 'dropped-emails' }
+    return { name: 'admin-settings' }
   }
 
   return true

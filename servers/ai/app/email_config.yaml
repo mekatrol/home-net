@@ -14,6 +14,7 @@
 # allowed_domains:                # recipients outside these domains are dropped before other processors
 #   - "example.com"
 #   - "otherdomain.net"
+# drop_spam: false                # true = spam detector quarantines spam in dropped/ for review
 # drop:                           # exact full emails, or regex rules prefixed with "regex:"
 #   - "blocked@example.com"
 #   - "regex:^sales-.*@example\\.com$"

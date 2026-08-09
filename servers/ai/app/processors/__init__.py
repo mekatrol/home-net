@@ -20,6 +20,8 @@ SUBPROCESSORS: tuple[tuple[str, Subprocessor], ...] = (
     ("redirection detector", run_redirection_detector),
 )
 RECIPIENT_HEADERS = ("To", "Cc", "Bcc")
+SPAM_PROCESSOR_NAME = "spam detector"
+SPAM_DETECTED_KEYS = ("spam_detected", "is_spam", "detected_spam")
 
 
 def metadata_path_for(email_path: Path) -> Path:
@@ -39,6 +41,14 @@ def process_email(
         return None
 
     for processor_name, processor in SUBPROCESSORS:
+        if processor_name == SPAM_PROCESSOR_NAME and context.get("skip_spam_detector"):
+            email_log.info(
+                "Processor '%s' skipped for %s because skip_spam_detector=true",
+                processor_name,
+                locked_path.name,
+            )
+            continue
+
         try:
             should_continue = processor(locked_path, context)
         except Exception as exc:
@@ -49,6 +59,13 @@ def process_email(
                 exc,
             )
             should_continue = True
+
+        if processor_name == SPAM_PROCESSOR_NAME:
+            should_continue = _apply_spam_destination(
+                locked_path.name,
+                context,
+                should_continue,
+            )
 
         if not should_continue:
             break
@@ -119,6 +136,35 @@ def _extract_email_summary(email_path: Path) -> dict[str, Any]:
         "recipients": recipients,
         "received_at": _received_at_from_name(email_path),
     }
+
+
+def _apply_spam_destination(
+    filename: str,
+    context: ProcessorContext,
+    should_continue: bool,
+) -> bool:
+    spam_detected = any(bool(context.get(key)) for key in SPAM_DETECTED_KEYS)
+    if not spam_detected and should_continue:
+        return should_continue
+
+    context["spam_detected"] = True
+    if not context.get("drop_spam"):
+        email_log.info(
+            "Spam detector: %s marked as spam; drop_spam disabled, continuing",
+            filename,
+        )
+        return True
+
+    dropped_dir = context.get("dropped_dir")
+    if isinstance(dropped_dir, Path):
+        context["destination_dir"] = dropped_dir
+    context["drop_reason"] = {
+        "type": "spam",
+        "spam_score": context.get("spam_score"),
+        "spam_reason": context.get("spam_reason"),
+    }
+    email_log.info("Spam detector: %s marked as spam; moving to dropped", filename)
+    return False
 
 
 def _received_at_from_name(email_path: Path) -> str:

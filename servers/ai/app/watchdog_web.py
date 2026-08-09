@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import re
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
+import yaml
 from aiohttp import web
 
 from watchdog_email import (
@@ -15,6 +17,8 @@ from watchdog_email import (
 from watchdog_logging import log
 from watchdog_models import EmailConfig, normalize_email_path
 from watchdog_redirects import (
+    _RedirectConfigDumper,
+    _quote_all_strings,
     load_redirects_config,
     normalize_redirects_config,
     save_redirects_config,
@@ -57,6 +61,8 @@ def create_web_app(
     app["email_cfg"] = email_cfg
 
     app.router.add_get("/api/health", api_health)
+    app.router.add_get("/api/email-settings", api_get_email_settings)
+    app.router.add_put("/api/email-settings", api_put_email_settings)
     app.router.add_get("/api/redirects", api_get_redirects)
     app.router.add_put("/api/redirects", api_put_redirects)
     app.router.add_get("/api/dropped-emails", api_get_dropped_emails)
@@ -98,6 +104,27 @@ async def api_get_redirects(request: web.Request) -> web.Response:
     store: RedirectConfigStore = request.app["redirect_store"]
     redirects = await store.get()
     return web.json_response({"redirects": _serialize_redirects_for_api(redirects)})
+
+
+async def api_get_email_settings(request: web.Request) -> web.Response:
+    _require_token(request)
+    email_cfg = _require_email_cfg(request)
+    return web.json_response(_serialize_email_settings(email_cfg))
+
+
+async def api_put_email_settings(request: web.Request) -> web.Response:
+    _require_token(request)
+    email_cfg = _require_email_cfg(request)
+    payload = await request.json()
+    drop_spam = payload.get("drop_spam")
+    if not isinstance(drop_spam, bool):
+        raise web.HTTPBadRequest(reason="'drop_spam' must be a boolean")
+
+    email_cfg.drop_spam = drop_spam
+    if email_cfg.config_path:
+        _save_email_setting(Path(email_cfg.config_path), "drop_spam", drop_spam)
+    log.info("Email config setting updated via web UI: drop_spam=%s", drop_spam)
+    return web.json_response(_serialize_email_settings(email_cfg))
 
 
 async def api_put_redirects(request: web.Request) -> web.Response:
@@ -247,6 +274,46 @@ def _require_email_cfg(request: web.Request) -> EmailConfig:
     if not isinstance(email_cfg, EmailConfig):
         raise web.HTTPServiceUnavailable(reason="Email features are not configured")
     return email_cfg
+
+
+def _serialize_email_settings(email_cfg: EmailConfig) -> dict[str, bool]:
+    return {"drop_spam": bool(email_cfg.drop_spam)}
+
+
+def _save_email_setting(path: Path, key: str, value: Any) -> None:
+    existing_raw: dict[str, Any] = {}
+    if path.exists():
+        with open(path, encoding="utf-8") as f:
+            loaded = yaml.safe_load(f) or {}
+        if isinstance(loaded, dict):
+            existing_raw = loaded
+
+    merged = dict(existing_raw)
+    if isinstance(merged.get("email"), dict):
+        email_section = dict(merged["email"])
+        email_section[key] = value
+        merged["email"] = email_section
+    else:
+        merged[key] = value
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(
+        "w",
+        encoding="utf-8",
+        dir=path.parent,
+        prefix=f"{path.name}.",
+        suffix=".tmp",
+        delete=False,
+    ) as tmp:
+        yaml.dump(
+            _quote_all_strings(merged),
+            tmp,
+            Dumper=_RedirectConfigDumper,
+            sort_keys=False,
+            default_flow_style=False,
+        )
+        tmp_path = Path(tmp.name)
+    tmp_path.replace(path)
 
 
 def _normalize_redirects_payload(

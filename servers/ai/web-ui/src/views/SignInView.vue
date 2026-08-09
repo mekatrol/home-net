@@ -12,7 +12,7 @@ const { error, loading, success, token } = storeToRefs(redirectStore)
 async function signIn(): Promise<void> {
   const signedIn = await redirectStore.loadAdminData()
   if (signedIn) {
-    void router.push('/redirects')
+    void router.push('/admin')
   }
 }
 </script>
@@ -23,7 +23,7 @@ async function signIn(): Promise<void> {
       <div>
         <p class="eyebrow">Watchdog Admin</p>
         <h1>Sign In</h1>
-        <p class="lede">Use the configured web password to access dropped emails and redirects.</p>
+        <p class="lede">Use the configured web password to access email administration.</p>
       </div>
     </section>
 

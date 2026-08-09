@@ -395,9 +395,11 @@ async def processing_processor(cfg: EmailConfig) -> None:
                         "catchall_email": default_catchall_to,
                         "redirects": redirects,
                         "drop_rules": cfg.drop,
+                        "drop_spam": cfg.drop_spam,
                         "allowed_domains": cfg.allowed_domains,
                         "dropped_dir": dropped_dir,
                         "skip_drop_detector": bool(metadata.get(RESUME_FROM_DROPPED_KEY)),
+                        "skip_spam_detector": bool(metadata.get(RESUME_FROM_DROPPED_KEY)),
                     },
                 )
                 if processed_path is None:

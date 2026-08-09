@@ -11,6 +11,7 @@ const router = useRouter()
 const { summary } = storeToRefs(redirectStore)
 
 const navItems = computed(() => [
+  { label: 'Admin', to: '/admin' },
   { label: 'Dropped Emails', to: '/dropped' },
   { label: 'Redirect Configuration', to: '/redirects' },
 ])
