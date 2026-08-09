@@ -273,13 +273,42 @@ h1 {
   flex: 0 0 auto;
 }
 
-.toggle-row span {
+.toggle-row > span {
   display: grid;
   gap: 0.25rem;
 }
 
 .toggle-row small {
   color: var(--muted);
+}
+
+.worker-counts {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.worker-counts span {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.worker-counts .status-idle {
+  color: var(--success);
+}
+
+.worker-counts .status-busy {
+  color: var(--danger);
+}
+
+.toggle-list {
+  display: grid;
+  gap: 0.75rem;
 }
 
 .rules {

@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 sys.modules.setdefault(
     "watchdog_logging",
     types.SimpleNamespace(
+        log=types.SimpleNamespace(info=lambda *args, **kwargs: None),
         email_log=types.SimpleNamespace(
             debug=lambda *args, **kwargs: None,
             info=lambda *args, **kwargs: None,

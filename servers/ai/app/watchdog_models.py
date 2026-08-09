@@ -63,6 +63,13 @@ class EmailConfig:
     drop_spam: bool = False
     allowed_domains: list[str] = field(default_factory=list)
     redirects: dict[str, list[dict[str, str]]] = field(default_factory=dict)
+    email_poller_enabled: bool = True
+    inbox_processor_enabled: bool = True
+    processing_processor_enabled: bool = True
+    processed_sender_enabled: bool = True
+    sent_cleaner_enabled: bool = True
+    dropped_cleaner_enabled: bool = True
+    metadata_cleaner_enabled: bool = True
     config_path: Optional[str] = None
 
 

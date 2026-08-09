@@ -22,6 +22,16 @@ export interface DroppedEmailEntry {
   received_at: string
 }
 
+export interface EmailWorkerStatus {
+  id: string
+  label: string
+  enabled: boolean
+  pending: number
+  processing: number
+  idle: boolean
+  note: string
+}
+
 interface RedirectApiResponse {
   redirects: RedirectEntry[]
 }
@@ -32,6 +42,17 @@ interface DroppedEmailApiResponse {
 
 interface EmailSettingsApiResponse {
   drop_spam: boolean
+  email_poller_enabled: boolean
+  inbox_processor_enabled: boolean
+  processing_processor_enabled: boolean
+  processed_sender_enabled: boolean
+  sent_cleaner_enabled: boolean
+  dropped_cleaner_enabled: boolean
+  metadata_cleaner_enabled: boolean
+}
+
+interface EmailWorkerStatusApiResponse {
+  workers: EmailWorkerStatus[]
 }
 
 interface DeleteDroppedEmailApiResponse {
@@ -102,7 +123,15 @@ export const useRedirectStore = defineStore('redirects', () => {
   const token = ref<string>(localStorage.getItem(TOKEN_STORAGE_KEY) ?? '')
   const redirects = ref<RedirectEntry[]>([])
   const droppedEmails = ref<DroppedEmailEntry[]>([])
+  const emailWorkerStatus = ref<EmailWorkerStatus[]>([])
   const dropSpam = ref(false)
+  const emailPollerEnabled = ref(true)
+  const inboxProcessorEnabled = ref(true)
+  const processingProcessorEnabled = ref(true)
+  const processedSenderEnabled = ref(true)
+  const sentCleanerEnabled = ref(true)
+  const droppedCleanerEnabled = ref(true)
+  const metadataCleanerEnabled = ref(true)
   const hasLoaded = ref(false)
   const loading = ref(false)
   const saving = ref(false)
@@ -185,6 +214,13 @@ export const useRedirectStore = defineStore('redirects', () => {
 
       const payload = (await response.json()) as EmailSettingsApiResponse
       dropSpam.value = Boolean(payload.drop_spam)
+      emailPollerEnabled.value = payload.email_poller_enabled !== false
+      inboxProcessorEnabled.value = payload.inbox_processor_enabled !== false
+      processingProcessorEnabled.value = payload.processing_processor_enabled !== false
+      processedSenderEnabled.value = payload.processed_sender_enabled !== false
+      sentCleanerEnabled.value = payload.sent_cleaner_enabled !== false
+      droppedCleanerEnabled.value = payload.dropped_cleaner_enabled !== false
+      metadataCleanerEnabled.value = payload.metadata_cleaner_enabled !== false
       return true
     } catch (err) {
       emailSettingsError.value =
@@ -193,16 +229,48 @@ export const useRedirectStore = defineStore('redirects', () => {
     }
   }
 
+  async function loadEmailWorkerStatus(): Promise<boolean> {
+    try {
+      const response = await fetch(apiUrl('/api/email-worker-status'), {
+        headers: authHeaders(),
+      })
+      if (!response.ok) {
+        throw new Error(await readError(response))
+      }
+
+      const payload = (await response.json()) as EmailWorkerStatusApiResponse
+      emailWorkerStatus.value = Array.isArray(payload.workers)
+        ? payload.workers.map((worker) => ({
+            id: worker.id ?? '',
+            label: worker.label ?? '',
+            enabled: Boolean(worker.enabled),
+            pending: Number(worker.pending) || 0,
+            processing: Number(worker.processing) || 0,
+            idle: Boolean(worker.idle),
+            note: worker.note ?? '',
+          }))
+        : []
+      return true
+    } catch (err) {
+      emailSettingsError.value =
+        err instanceof Error ? err.message : 'Failed to load email worker status.'
+      return false
+    }
+  }
+
   async function loadAdminData(): Promise<boolean> {
     clearMessages()
     loading.value = true
     try {
-      const [redirectsLoaded, droppedLoaded, emailSettingsLoaded] = await Promise.all([
-        loadRedirects(),
-        loadDroppedEmails(),
-        loadEmailSettings(),
-      ])
-      hasLoaded.value = redirectsLoaded && droppedLoaded && emailSettingsLoaded
+      const [redirectsLoaded, droppedLoaded, emailSettingsLoaded, workerStatusLoaded] =
+        await Promise.all([
+          loadRedirects(),
+          loadDroppedEmails(),
+          loadEmailSettings(),
+          loadEmailWorkerStatus(),
+        ])
+      hasLoaded.value =
+        redirectsLoaded && droppedLoaded && emailSettingsLoaded && workerStatusLoaded
       if (hasLoaded.value) {
         localStorage.setItem(TOKEN_STORAGE_KEY, token.value)
       }
@@ -262,7 +330,16 @@ export const useRedirectStore = defineStore('redirects', () => {
       const response = await fetch(apiUrl('/api/email-settings'), {
         method: 'PUT',
         headers: authHeaders(),
-        body: JSON.stringify({ drop_spam: dropSpam.value }),
+        body: JSON.stringify({
+          drop_spam: dropSpam.value,
+          email_poller_enabled: emailPollerEnabled.value,
+          inbox_processor_enabled: inboxProcessorEnabled.value,
+          processing_processor_enabled: processingProcessorEnabled.value,
+          processed_sender_enabled: processedSenderEnabled.value,
+          sent_cleaner_enabled: sentCleanerEnabled.value,
+          dropped_cleaner_enabled: droppedCleanerEnabled.value,
+          metadata_cleaner_enabled: metadataCleanerEnabled.value,
+        }),
       })
       if (!response.ok) {
         throw new Error(await readError(response))
@@ -270,8 +347,16 @@ export const useRedirectStore = defineStore('redirects', () => {
 
       const payload = (await response.json()) as EmailSettingsApiResponse
       dropSpam.value = Boolean(payload.drop_spam)
+      emailPollerEnabled.value = payload.email_poller_enabled !== false
+      inboxProcessorEnabled.value = payload.inbox_processor_enabled !== false
+      processingProcessorEnabled.value = payload.processing_processor_enabled !== false
+      processedSenderEnabled.value = payload.processed_sender_enabled !== false
+      sentCleanerEnabled.value = payload.sent_cleaner_enabled !== false
+      droppedCleanerEnabled.value = payload.dropped_cleaner_enabled !== false
+      metadataCleanerEnabled.value = payload.metadata_cleaner_enabled !== false
       localStorage.setItem(TOKEN_STORAGE_KEY, token.value)
       emailSettingsSuccess.value = 'Email settings saved.'
+      void loadEmailWorkerStatus()
     } catch (err) {
       emailSettingsError.value =
         err instanceof Error ? err.message : 'Failed to save email settings.'
@@ -368,7 +453,15 @@ export const useRedirectStore = defineStore('redirects', () => {
     token.value = ''
     redirects.value = []
     droppedEmails.value = []
+    emailWorkerStatus.value = []
     dropSpam.value = false
+    emailPollerEnabled.value = true
+    inboxProcessorEnabled.value = true
+    processingProcessorEnabled.value = true
+    processedSenderEnabled.value = true
+    sentCleanerEnabled.value = true
+    droppedCleanerEnabled.value = true
+    metadataCleanerEnabled.value = true
     hasLoaded.value = false
     clearMessages()
     localStorage.removeItem(TOKEN_STORAGE_KEY)
@@ -382,17 +475,25 @@ export const useRedirectStore = defineStore('redirects', () => {
     deleteDroppedEmailSelection,
     deletingDroppedEmails,
     dropSpam,
+    droppedCleanerEnabled,
     droppedEmails,
+    emailPollerEnabled,
     emailSettingsError,
     emailSettingsSuccess,
+    emailWorkerStatus,
     error,
     hasLoaded,
+    inboxProcessorEnabled,
     isAuthenticated,
     loadAdminData,
     loadDroppedEmails,
     loadEmailSettings,
+    loadEmailWorkerStatus,
     loadRedirects,
     loading,
+    metadataCleanerEnabled,
+    processedSenderEnabled,
+    processingProcessorEnabled,
     redirects,
     removeRedirect,
     removeRule,
@@ -400,6 +501,7 @@ export const useRedirectStore = defineStore('redirects', () => {
     saveEmailSettings,
     saving,
     savingEmailSettings,
+    sentCleanerEnabled,
     signOut,
     success,
     summary,

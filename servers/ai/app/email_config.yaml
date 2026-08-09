@@ -15,6 +15,13 @@
 #   - "example.com"
 #   - "otherdomain.net"
 # drop_spam: false                # true = spam detector quarantines spam in dropped/ for review
+# email_poller_enabled: true      # false = stop fetching/deleting new mail from upstream POP3
+# inbox_processor_enabled: true   # false = leave inbox/ untouched
+# processing_processor_enabled: true
+# processed_sender_enabled: true  # false = leave processed/ queued, do not forward
+# sent_cleaner_enabled: true
+# dropped_cleaner_enabled: true
+# metadata_cleaner_enabled: true
 # drop:                           # exact full emails, or regex rules prefixed with "regex:"
 #   - "blocked@example.com"
 #   - "regex:^sales-.*@example\\.com$"
