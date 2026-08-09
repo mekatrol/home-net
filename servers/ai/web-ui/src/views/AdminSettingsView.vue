@@ -39,7 +39,7 @@ onMounted(() => {
   refreshAdminData()
   workerStatusTimer = window.setInterval(() => {
     void loadEmailWorkerStatus()
-  }, 2000)
+  }, 1000)
 })
 
 onUnmounted(() => {
