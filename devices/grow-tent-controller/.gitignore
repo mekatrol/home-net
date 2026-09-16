@@ -1,0 +1,18 @@
+build/
+build-*/
+managed_components/
+
+# ESP-IDF generated configuration can contain Wi-Fi credentials. Keep only
+# explicitly safe, checked-in defaults.
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+!sdkconfig.defaults.*
+
+# Editor and host-specific generated files.
+.clangd
+.cache/
+compile_commands.json
+.DS_Store
+*.swp
+*.swo

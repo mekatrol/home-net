@@ -1,0 +1,31 @@
+menu "Grow tent controller"
+
+    config GROW_TENT_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+        help
+            Configure this with menuconfig. sdkconfig is ignored so the real
+            network name is not committed to source control.
+
+    config GROW_TENT_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+        help
+            Configure this with menuconfig. An empty password permits an open
+            access point. sdkconfig is ignored.
+
+    config GROW_TENT_ONEWIRE_GPIO
+        int "DS18B20 1-Wire data GPIO"
+        default 4
+        range 0 48
+        help
+            All three sensors share this GPIO. Fit a 4.7 kohm pull-up between
+            this data line and 3.3 V. Avoid GPIO 19 and 20 when using native USB.
+
+    config GROW_TENT_SAMPLE_INTERVAL_SECONDS
+        int "Temperature sample interval (seconds)"
+        default 10
+        range 2 3600
+
+endmenu
+
