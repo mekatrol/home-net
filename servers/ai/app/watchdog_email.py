@@ -316,6 +316,9 @@ async def email_poller(cfg: EmailConfig) -> None:
         inbox_dir,
     )
     while True:
+        if not cfg.email_poller_enabled:
+            await asyncio.sleep(cfg.poll_interval)
+            continue
         try:
             results = await loop.run_in_executor(
                 None,
@@ -350,6 +353,9 @@ async def inbox_processor(cfg: EmailConfig) -> None:
     )
 
     while True:
+        if not cfg.inbox_processor_enabled:
+            await asyncio.sleep(INBOX_SCAN_INTERVAL)
+            continue
         try:
             for eml_path in sorted(inbox_dir.glob("*.eml")):
                 target_path = processing_dir / eml_path.name
@@ -381,6 +387,9 @@ async def processing_processor(cfg: EmailConfig) -> None:
     )
 
     while True:
+        if not cfg.processing_processor_enabled:
+            await asyncio.sleep(PROCESSING_SCAN_INTERVAL)
+            continue
         try:
             redirects = cfg.redirects
             if cfg.config_path:
@@ -395,9 +404,11 @@ async def processing_processor(cfg: EmailConfig) -> None:
                         "catchall_email": default_catchall_to,
                         "redirects": redirects,
                         "drop_rules": cfg.drop,
+                        "drop_spam": cfg.drop_spam,
                         "allowed_domains": cfg.allowed_domains,
                         "dropped_dir": dropped_dir,
                         "skip_drop_detector": bool(metadata.get(RESUME_FROM_DROPPED_KEY)),
+                        "skip_spam_detector": bool(metadata.get(RESUME_FROM_DROPPED_KEY)),
                     },
                 )
                 if processed_path is None:
@@ -439,6 +450,9 @@ async def processed_sender(cfg: EmailConfig) -> None:
         return
 
     while True:
+        if not cfg.processed_sender_enabled:
+            await asyncio.sleep(PROCESSED_SCAN_INTERVAL)
+            continue
         try:
             for eml_path in sorted(processed_dir.glob("*.eml")):
                 raw = eml_path.read_bytes()
@@ -485,6 +499,9 @@ async def sent_cleaner(cfg: EmailConfig) -> None:
     )
 
     while True:
+        if not cfg.sent_cleaner_enabled:
+            await asyncio.sleep(SENT_CLEAN_INTERVAL)
+            continue
         try:
             cutoff = (
                 datetime.datetime.now().timestamp() - cfg.sent_retention_days * 86400
@@ -516,6 +533,9 @@ async def dropped_cleaner(cfg: EmailConfig) -> None:
     )
 
     while True:
+        if not cfg.dropped_cleaner_enabled:
+            await asyncio.sleep(DROPPED_CLEAN_INTERVAL)
+            continue
         try:
             cutoff = (
                 datetime.datetime.now().timestamp() - cfg.dropped_retention_days * 86400
@@ -543,6 +563,9 @@ async def orphaned_metadata_cleaner(cfg: EmailConfig) -> None:
     )
 
     while True:
+        if not cfg.metadata_cleaner_enabled:
+            await asyncio.sleep(ORPHANED_METADATA_CLEAN_INTERVAL)
+            continue
         try:
             deleted_count = cleanup_orphaned_email_metadata(store_dir)
             if deleted_count:

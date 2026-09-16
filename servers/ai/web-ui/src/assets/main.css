@@ -256,6 +256,61 @@ h1 {
   height: 1rem;
 }
 
+.toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.toggle-row input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.15rem;
+  flex: 0 0 auto;
+}
+
+.toggle-row > span {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.toggle-row small {
+  color: var(--muted);
+}
+
+.worker-counts {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.worker-counts span {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.worker-counts .status-idle {
+  color: var(--success);
+}
+
+.worker-counts .status-busy {
+  color: var(--danger);
+}
+
+.toggle-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
 .rules {
   display: grid;
   gap: 0.85rem;

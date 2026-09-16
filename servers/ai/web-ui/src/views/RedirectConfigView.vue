@@ -9,8 +9,14 @@ const redirectStore = useRedirectStore()
 
 const { error, redirects, saving, success } = storeToRefs(redirectStore)
 
-const { addRedirect, addRule, loadRedirects, removeRedirect, removeRule, saveRedirects } =
-  redirectStore
+const {
+  addRedirect,
+  addRule,
+  loadRedirects,
+  removeRedirect,
+  removeRule,
+  saveRedirects,
+} = redirectStore
 
 onMounted(() => {
   void loadRedirects()

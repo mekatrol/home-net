@@ -43,6 +43,9 @@ def process_email(source_path: Path, context: dict) -> bool:
         )
         if matched_addresses:
             context["catchall_email"] = redirect_to
+            if _is_spam_destination(redirect_to):
+                context["spam_detected"] = True
+                context["spam_reason"] = f"redirected_to:{redirect_to.strip().lower()}"
             email_log.info(
                 "Redirection detector: %s matched %s -> %s",
                 source_path.name,
@@ -52,6 +55,13 @@ def process_email(source_path: Path, context: dict) -> bool:
             break
 
     return True
+
+
+def _is_spam_destination(address: str) -> bool:
+    if "@" not in address:
+        return False
+    local_part, _ = address.strip().lower().rsplit("@", 1)
+    return local_part == "spam"
 
 
 def _match_redirect_rules(
