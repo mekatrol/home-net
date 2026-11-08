@@ -1,6 +1,6 @@
 # MQTT Switch C
 
-ESP-IDF C port of `devices/mqtt-switch` for a Wemos ESP32-S2 Mini.
+ESP-IDF C port of `devices/mqtt-switch` for ESP32-family devices.
 
 ## VS Code setup
 
@@ -8,9 +8,9 @@ ESP-IDF C port of `devices/mqtt-switch` for a Wemos ESP32-S2 Mini.
 2. Open `devices/mqtt-switch-c` as the VS Code folder.
 3. Run `ESP-IDF: Open ESP-IDF Installation Manager` and install an ESP-IDF version.
 4. Run `ESP-IDF: Select Current ESP-IDF Version`.
-5. Run `ESP-IDF: Set Espressif Device Target` and choose `esp32s2` if prompted.
-6. Run `ESP-IDF: SDK Configuration editor` and set the values under `MQTT switch`.
-7. Plug in the Wemos ESP32-S2 Mini.
+5. Run the `Set target` task and choose the ESP-IDF chip target for your board.
+6. Run the `Configure (menuconfig)` task and set the values under `MQTT switch`.
+7. Plug in the ESP32 board.
 8. Run `Terminal: Run Task`, then choose `Flash and Monitor`.
 
 ESP-IDF v6 installs MQTT through the component manager. The dependency is
@@ -24,6 +24,7 @@ placeholder defaults.
 The checked-in `.vscode/tasks.json` also exposes terminal tasks:
 
 - `Set target`
+- `Configure (menuconfig)`
 - `Clean`
 - `Build`
 - `Flash`
@@ -36,6 +37,13 @@ paths. They run through `scripts/esp-idf-task.sh`, which uses `idf.py` if it is
 already on `PATH`, or sources ESP-IDF from `ESP_IDF_EXPORT_SH`, `IDF_PATH`, or
 common install locations under `$HOME`. `Flash` builds before flashing, so
 `Clean, Build, and Flash` runs `Clean` and then `Flash`.
+
+Run `Configure (menuconfig)` once to enter the private Wi-Fi and MQTT settings.
+Before changing chip targets, the `Set target` task automatically saves the
+`CONFIG_MQTT_SWITCH_*` values in the ignored `sdkconfig.local.defaults` file.
+ESP-IDF loads that file together with `sdkconfig.defaults`, preserving the
+private application settings when it regenerates the target-specific
+`sdkconfig` file.
 
 Use the checked-in `Flash` or `Flash and Monitor` task for normal flashing. The
 ESP-IDF extension's built-in flash command may still print esptool deprecation
@@ -50,7 +58,7 @@ at the serial connection stage.
 - If the serial port is missing, unplug/replug the board.
 - If permissions are denied, add your user to the serial group, then log out and
   back in: `sudo usermod -aG dialout $USER`
-- If the port exists but esptool still cannot connect, put the ESP32-S2 in
+- If the port exists but esptool still cannot connect, put the ESP32 in
   bootloader mode: hold `BOOT`/`0`, tap `RESET`, release `BOOT`/`0`, then run
   the flash task again.
 

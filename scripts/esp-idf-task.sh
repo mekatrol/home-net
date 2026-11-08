@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [ "$#" -lt 2 ]; then
-  echo "usage: $0 <project-dir> <set-target|clean|build|flash|monitor|flash-monitor> [serial-port]" >&2
+  echo "usage: $0 <project-dir> <set-target|menuconfig|clean|build|flash|monitor|flash-monitor> [target-or-serial-port]" >&2
   exit 2
 fi
 
@@ -11,6 +11,23 @@ action=$2
 serial_port=${3:-/dev/ttyACM0}
 idf_py=
 idf_python=python3
+
+stable_serial_port() {
+  local candidate
+  local resolved_port
+
+  if [ ! -e "$serial_port" ]; then
+    return
+  fi
+
+  resolved_port=$(readlink -f "$serial_port")
+  for candidate in /dev/serial/by-id/*; do
+    if [ -e "$candidate" ] && [ "$(readlink -f "$candidate")" = "$resolved_port" ]; then
+      serial_port=$candidate
+      return
+    fi
+  done
+}
 
 prepend_path() {
   if [ -d "$1" ]; then
@@ -34,7 +51,10 @@ configure_versioned_esp_idf() {
     tools_path=${IDF_TOOLS_PATH:-"$HOME/.espressif/tools"}
     version_dir=$(basename "$(dirname "$idf_dir")")
     version=${version_dir#v}
-    python_bin="$tools_path/python/$version_dir/venv/bin/python3"
+    # Use the same interpreter path spelling as the ESP-IDF extension. CMake
+    # records this path literally, so alternating between the python and
+    # python3 symlink names can make an otherwise valid environment look stale.
+    python_bin="$tools_path/python/$version_dir/venv/bin/python"
 
     if [ ! -x "$python_bin" ]; then
       continue
@@ -96,13 +116,30 @@ source_esp_idf() {
 run_idf() {
   source_esp_idf
 
+  local config_target=${IDF_TARGET:-}
+  local defaults_files=sdkconfig.defaults
+  local defaults_args
+  if [ -z "$config_target" ] && [ -f sdkconfig ]; then
+    config_target=$(sed -n 's/^CONFIG_IDF_TARGET="\([^"]*\)"/\1/p' sdkconfig | head -n 1)
+  fi
+  if [ -z "$config_target" ] && [ -f sdkconfig.defaults ]; then
+    config_target=$(sed -n 's/^CONFIG_IDF_TARGET="\([^"]*\)"/\1/p' sdkconfig.defaults | head -n 1)
+  fi
+  if [ -n "$config_target" ] && [ -f "sdkconfig.defaults.$config_target" ]; then
+    defaults_files="$defaults_files;sdkconfig.defaults.$config_target"
+  fi
+  if [ -f sdkconfig.local.defaults ]; then
+    defaults_files="$defaults_files;sdkconfig.local.defaults"
+  fi
+  defaults_args=(-D "SDKCONFIG_DEFAULTS=$defaults_files")
+
   if command -v idf.py >/dev/null 2>&1; then
-    idf.py -B build "$@"
+    idf.py -B build "${defaults_args[@]}" "$@"
     return
   fi
 
   if [ -n "$idf_py" ] && [ -x "$idf_python" ]; then
-    "$idf_python" "$idf_py" -B build "$@"
+    "$idf_python" "$idf_py" -B build "${defaults_args[@]}" "$@"
     return
   fi
 
@@ -135,15 +172,47 @@ diagnose_serial_port() {
     lsof "$serial_port" >&2 || true
   fi
 
-  echo "If the port exists and permissions are correct, put the ESP32-S2 in bootloader mode:" >&2
+  echo "If the port exists and permissions are correct, put the ESP32 in bootloader mode:" >&2
   echo "hold BOOT/0, tap RESET, release BOOT/0, then run the flash task again." >&2
 }
 
 cd "$project_dir"
 
 case "$action" in
+  flash|monitor|flash-monitor)
+    # ttyACM numbers can change when an ESP32 native USB device resets. Keep
+    # the persistent udev identity so monitor follows it after re-enumeration.
+    stable_serial_port
+    ;;
+esac
+
+case "$action" in
   set-target)
-    run_idf set-target esp32s2
+    target=${3:-}
+    if [ -z "$target" ]; then
+      echo "set-target requires an ESP-IDF chip target (for example, esp32c6)." >&2
+      exit 2
+    fi
+    if [ -f sdkconfig ]; then
+      local_defaults_tmp=sdkconfig.local.defaults.tmp
+      awk '/^CONFIG_MQTT_SWITCH_/ { print }' sdkconfig > "$local_defaults_tmp"
+      broker_uri=$(sed -n 's/^CONFIG_MQTT_SWITCH_BROKER_URI="\(.*\)"$/\1/p' "$local_defaults_tmp")
+      case "$broker_uri" in
+        ""|mqtt://*|mqtts://*|ws://*|wss://*)
+          ;;
+        *)
+          # Older configurations accepted a bare broker hostname. Preserve
+          # those settings using the unencrypted MQTT scheme expected now.
+          sed -i "s|^CONFIG_MQTT_SWITCH_BROKER_URI=.*$|CONFIG_MQTT_SWITCH_BROKER_URI=\"mqtt://$broker_uri\"|" "$local_defaults_tmp"
+          ;;
+      esac
+      mv "$local_defaults_tmp" sdkconfig.local.defaults
+      echo "Saved MQTT switch settings to sdkconfig.local.defaults"
+    fi
+    IDF_TARGET="$target" run_idf set-target "$target"
+    ;;
+  menuconfig)
+    run_idf menuconfig
     ;;
   clean)
     run_idf fullclean
@@ -152,29 +221,16 @@ case "$action" in
     run_idf build
     ;;
   flash)
-    run_idf build
-    cd build
-    source_esp_idf
-    if ! "$idf_python" -m esptool \
-      --chip esp32s2 \
-      -b 460800 \
-      --before default-reset \
-      --after hard-reset \
-      --port "$serial_port" \
-      write-flash \
-      --flash-mode dio \
-      --flash-freq 80m \
-      --flash-size 4MB \
-      0x1000 bootloader/bootloader.bin \
-      0x8000 partition_table/partition-table.bin \
-      0x10000 mqtt_switch_c.bin
+    if ! run_idf -p "$serial_port" flash
     then
       diagnose_serial_port
       exit 1
     fi
     ;;
   monitor)
-    run_idf -p "$serial_port" monitor
+    # Flash already hard-resets into the application. Resetting again when the
+    # monitor opens can make native USB ESP32 targets sample download mode.
+    run_idf -p "$serial_port" monitor --no-reset
     ;;
   flash-monitor)
     "$0" "$project_dir" flash "$serial_port"

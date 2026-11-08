@@ -1,4 +1,6 @@
 build/
+.cache/
 managed_components/
 sdkconfig
 sdkconfig.old
+sdkconfig.local.defaults

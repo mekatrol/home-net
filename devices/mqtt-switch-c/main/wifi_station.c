@@ -11,22 +11,51 @@
 
 static const char *TAG = "mqtt-switch-wifi";
 
+static const char *wifi_disconnect_reason_name(uint8_t reason)
+{
+    switch (reason) {
+    case WIFI_REASON_AUTH_EXPIRE: return "authentication expired";
+    case WIFI_REASON_AUTH_FAIL: return "authentication failed (check password)";
+    case WIFI_REASON_ASSOC_FAIL: return "association failed";
+    case WIFI_REASON_HANDSHAKE_TIMEOUT: return "WPA handshake timed out (check password)";
+    case WIFI_REASON_NO_AP_FOUND: return "access point not found (check SSID/signal)";
+    case WIFI_REASON_BEACON_TIMEOUT: return "access point beacon timed out";
+    case WIFI_REASON_CONNECTION_FAIL: return "connection failed";
+    default: return "unclassified";
+    }
+}
+
+static void wifi_connect(void)
+{
+    esp_err_t result = esp_wifi_connect();
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "Wi-Fi connect could not start: %s", esp_err_to_name(result));
+    }
+}
+
 static void wifi_event_handler(void *handler_args, esp_event_base_t event_base, int32_t event_id, void *event_data)
 {
     mqtt_switch_state_t *state = mqtt_switch_state();
 
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
-        ESP_ERROR_CHECK(esp_wifi_connect());
+        ESP_LOGI(TAG, "Wi-Fi started; connecting to configured access point");
+        wifi_connect();
         return;
     }
 
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
-        ESP_LOGW(TAG, "Wi-Fi disconnected, reconnecting");
+        wifi_event_sta_disconnected_t *event = event_data;
+        ESP_LOGW(
+            TAG,
+            "Wi-Fi disconnected: reason %u (%s); MQTT is offline; retrying",
+            event->reason,
+            wifi_disconnect_reason_name(event->reason)
+        );
         xEventGroupClearBits(
             state->connection_event_group,
             MQTT_SWITCH_WIFI_CONNECTED_BIT | MQTT_SWITCH_MQTT_CONNECTED_BIT
         );
-        ESP_ERROR_CHECK(esp_wifi_connect());
+        wifi_connect();
         return;
     }
 
@@ -40,6 +69,12 @@ static void wifi_event_handler(void *handler_args, esp_event_base_t event_base, 
 
 void mqtt_switch_wifi_start(void)
 {
+    if (CONFIG_MQTT_SWITCH_WIFI_SSID[0] == '\0') {
+        ESP_LOGE(TAG, "Wi-Fi configuration failed: SSID is empty; run Configure (menuconfig)");
+        return;
+    }
+
+    ESP_LOGI(TAG, "Initializing Wi-Fi station (SSID configured, password not displayed)");
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     esp_netif_create_default_wifi_sta();

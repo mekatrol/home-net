@@ -5,11 +5,8 @@
 #include <string.h>
 
 #include "app_state.h"
-#include "esp_event.h"
 #include "esp_idf_version.h"
 #include "esp_log.h"
-#include "esp_system.h"
-#include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mqtt_client.h"
 #include "sdkconfig.h"
@@ -20,6 +17,14 @@
 static const char *TAG = "mqtt-switch-mqtt";
 
 static esp_mqtt_client_handle_t mqtt_client;
+
+static bool mqtt_broker_uri_has_supported_scheme(const char *uri)
+{
+    return strncmp(uri, "mqtt://", 7) == 0
+        || strncmp(uri, "mqtts://", 8) == 0
+        || strncmp(uri, "ws://", 5) == 0
+        || strncmp(uri, "wss://", 6) == 0;
+}
 
 static bool parse_json_bool_field(const char *payload, int payload_length, const char *field_name, bool *value)
 {
@@ -109,7 +114,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
 
     switch ((esp_mqtt_event_id_t)event_id) {
     case MQTT_EVENT_CONNECTED:
-        ESP_LOGI(TAG, "MQTT connected");
+        ESP_LOGI(TAG, "MQTT connected; subscribing to configured command topic");
         xEventGroupSetBits(state->connection_event_group, MQTT_SWITCH_MQTT_CONNECTED_BIT);
         state->last_mqtt_rx_ms = mqtt_switch_now_ms();
         esp_mqtt_client_subscribe(mqtt_client, CONFIG_MQTT_SWITCH_SET_TOPIC, 0);
@@ -117,7 +122,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         break;
 
     case MQTT_EVENT_DISCONNECTED:
-        ESP_LOGW(TAG, "MQTT disconnected");
+        ESP_LOGW(TAG, "MQTT disconnected; Wi-Fi remains connected; client will retry");
         xEventGroupClearBits(state->connection_event_group, MQTT_SWITCH_MQTT_CONNECTED_BIT);
         break;
 
@@ -128,7 +133,27 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         break;
 
     case MQTT_EVENT_ERROR:
-        ESP_LOGW(TAG, "MQTT error");
+        if (event->error_handle == NULL) {
+            ESP_LOGE(TAG, "MQTT connection failed: no error details supplied");
+        } else if (event->error_handle->error_type == MQTT_ERROR_TYPE_TCP_TRANSPORT) {
+            ESP_LOGE(
+                TAG,
+                "MQTT transport failed: esp-tls=%s (0x%x), tls-stack=0x%x, socket=%d (%s)",
+                esp_err_to_name(event->error_handle->esp_tls_last_esp_err),
+                event->error_handle->esp_tls_last_esp_err,
+                event->error_handle->esp_tls_stack_err,
+                event->error_handle->esp_transport_sock_errno,
+                strerror(event->error_handle->esp_transport_sock_errno)
+            );
+        } else if (event->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED) {
+            ESP_LOGE(
+                TAG,
+                "MQTT broker refused connection: return code %d (check broker, client ID, username and password)",
+                event->error_handle->connect_return_code
+            );
+        } else {
+            ESP_LOGE(TAG, "MQTT connection failed: error type %d", event->error_handle->error_type);
+        }
         xEventGroupClearBits(state->connection_event_group, MQTT_SWITCH_MQTT_CONNECTED_BIT);
         break;
 
@@ -142,6 +167,16 @@ void mqtt_switch_mqtt_start(void)
     if (mqtt_client != NULL) {
         return;
     }
+
+    if (!mqtt_broker_uri_has_supported_scheme(CONFIG_MQTT_SWITCH_BROKER_URI)) {
+        ESP_LOGE(
+            TAG,
+            "MQTT configuration failed: broker URI must start with mqtt://, mqtts://, ws:// or wss://"
+        );
+        return;
+    }
+
+    ESP_LOGI(TAG, "Wi-Fi is online; starting MQTT client for configured broker");
 
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
     esp_mqtt_client_config_t mqtt_config = {
@@ -162,8 +197,25 @@ void mqtt_switch_mqtt_start(void)
 #endif
 
     mqtt_client = esp_mqtt_client_init(&mqtt_config);
-    ESP_ERROR_CHECK(esp_mqtt_client_register_event(mqtt_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL));
-    ESP_ERROR_CHECK(esp_mqtt_client_start(mqtt_client));
+    if (mqtt_client == NULL) {
+        ESP_LOGE(TAG, "MQTT client initialization failed; check the broker URI and MQTT configuration");
+        return;
+    }
+
+    esp_err_t result = esp_mqtt_client_register_event(mqtt_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "MQTT event handler registration failed: %s", esp_err_to_name(result));
+        esp_mqtt_client_destroy(mqtt_client);
+        mqtt_client = NULL;
+        return;
+    }
+
+    result = esp_mqtt_client_start(mqtt_client);
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "MQTT client start failed: %s", esp_err_to_name(result));
+        esp_mqtt_client_destroy(mqtt_client);
+        mqtt_client = NULL;
+    }
 }
 
 static void keepalive_status_task(void *arg)
