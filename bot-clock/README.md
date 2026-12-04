@@ -151,6 +151,40 @@ Disable automatic startup with `sudo systemctl disable --now botclock.service`.
 After rebuilding the program, use `sudo systemctl restart botclock.service` to
 load the new executable. Mode-file changes do not require a restart.
 
+## Update an existing clock over SSH
+
+Once the service is installed, run an update from this directory on your
+computer. The scripts copy the project files to the clock, build and run the
+tests there, then restart `botclock.service` and check that it is active. A
+failed copy, build or test stops the update before the restart. Existing remote
+files that are no longer in the project are not deleted. The scripts use one
+SSH connection and default to the private key `~/.ssh/botclock_codex`. SSH key
+authentication must already be configured on the device. An encrypted key may
+ask for its passphrase; load it into an SSH agent to avoid that prompt. SSH and
+tar are required locally, and tar, CMake and passwordless sudo permission to
+restart `botclock.service` are required on the device. The scripts use
+`sudo -n` and fail rather than prompt if that permission is unavailable.
+
+On Windows PowerShell:
+
+```powershell
+.\update-clock.ps1
+# Optional: specify the SSH destination, remote project path and private key.
+.\update-clock.ps1 -TargetHost pi@bot-clock.lan -RemoteDirectory /home/pi/projects/botclock -IdentityFile "$HOME/.ssh/botclock_codex"
+```
+
+On Linux or macOS:
+
+```sh
+sh ./update-clock.sh
+# Optional arguments: SSH destination, remote project path, private key.
+sh ./update-clock.sh pi@bot-clock.lan /home/pi/projects/botclock ~/.ssh/botclock_codex
+```
+
+The defaults match the supplied service. If you change the remote project
+path, update the installed service's `WorkingDirectory` and `ExecStart` to
+match. The scripts do not install or modify the service.
+
 If the clock does not appear after a reboot, check the service and display:
 
 ```sh

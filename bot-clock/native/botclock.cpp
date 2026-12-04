@@ -156,8 +156,7 @@ int main(int argc, char** argv) {
     constexpr unsigned char map[] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
     constexpr int segments[7][4]  = {{6, 0, 14, 6},  {20, 6, 6, 16}, {20, 28, 6, 16}, {6, 44, 14, 6},
                                      {0, 28, 6, 16}, {0, 6, 6, 16},  {6, 22, 14, 6}};
-    // Cyan is the main clock colour; purple accents the seconds progress.
-    const uint16_t primary = rgb565(0, 220, 255), accent = rgb565(200, 120, 255);
+    const uint16_t primary = rgb565(0, 220, 255);
     auto last = std::chrono::steady_clock::now();
     while (running) {
       // Drain available touch edges without blocking animation, then resolve
@@ -243,8 +242,7 @@ int main(int argc, char** argv) {
           }
         }
       }
-      // Draw faint inactive segments as well as the lit segments, then add
-      // a pulsing colon and a bar showing progress through the current minute.
+      // Draw faint inactive segments as well as the lit segments and colon.
       const uint16_t ghost = mix(primary, background(46), 22);
       for (int d = 0; d < 4; ++d) {
         for (int s = 0; s < 7; ++s) {
@@ -252,19 +250,10 @@ int main(int argc, char** argv) {
           roundRect(logical, xs[d] + r[0], 22 + r[1], r[2], r[3], 3, mix(primary, ghost, int(levels[d][s] * 255)));
         }
       }
-      // Oscillate the colon once per second and use the fractional second to
-      // move the progress marker smoothly instead of jumping once each second.
+      // Oscillate the colon once per second.
       int ca = int(90 + 165 * (.5f + .5f * std::cos(fraction * 6.2832f)));
       circle(logical, 80, 37, 3, mix(primary, background(46), ca));
       circle(logical, 80, 55, 3, mix(primary, background(46), ca));
-      roundRect(logical, 16, 79, 128, 3, 1, mix(primary, background(80), 40));
-      float progress = (t.tm_sec + fraction) / 60.f;
-      int fw         = int(128 * progress);
-      if (fw > 2) {
-        roundRect(logical, 16, 79, fw, 3, 1, mix(accent, primary, int(progress * 255)));
-      }
-      circle(logical, 16 + fw, 80, 4, mix(accent, background(80), 70));
-      circle(logical, 16 + fw, 80, 2, 0xffff);
       // The Builder scene currently paints over the preceding clock artwork.
       builder.render(logical, t, dt, mode.kind == RuntimeMode::Sleep);
       // Fit 160x128 uniformly to 300x240; black bars preserve aspect ratio.
@@ -274,6 +263,11 @@ int main(int argc, char** argv) {
           output.pixel(x + 10, y, logical.pixels()[static_cast<size_t>(y * 128 / 240) * 160 + x * 160 / 300]);
         }
       }
+      // Place the minute progress below the Builder's ground line, across the
+      // entire physical display. Wall-clock fractions make it move smoothly.
+      float progress = (t.tm_sec + fraction) / 60.f;
+      output.fillRect(0, 209, output.width(), 3, rgb565(40, 35, 65));
+      output.fillRect(0, 209, static_cast<int>(output.width() * progress), 3, rgb565(200, 120, 255));
       // The first presentation must initialize the whole display; subsequent
       // frames copy only changed spans. Pace the loop near 30 frames/second.
       auto regions = first ? std::vector<Rect>{{0, 0, 320, 240}} : dirtyRegions(output, previous);
