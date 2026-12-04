@@ -277,6 +277,11 @@ int main(int argc, char** argv) {
       circle(logical, 80, 55, 3, mix(primary, background(46), ca));
       // The Builder scene currently paints over the preceding clock artwork.
       builder.render(logical, t, dt, mode.kind == RuntimeMode::Sleep);
+      // A date test is a one-shot operation. Keep the last file contents so
+      // polling does not restart it until the user changes the file again.
+      if (mode.kind == RuntimeMode::Date && builder.dateWorkComplete()) {
+        mode = {};
+      }
       // Fit 160x128 uniformly to 300x240; black bars preserve aspect ratio.
       output.clear(0);
       for (int y = 0; y < 240; ++y) {

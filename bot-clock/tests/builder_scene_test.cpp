@@ -41,11 +41,23 @@ int main() {
   date.tm_mday = 5;
   dateScene.render(animated, date, 0.1f);
   assert(dateScene.workerX() < 129);
+  assert(!dateScene.dateWorkComplete());
   for (int i = 0; i < 10000; ++i) dateScene.render(animated, date, .1f);
+  assert(dateScene.dateWorkComplete());
   freshScene.render(expected, date, 0);
   for (int y = 0; y < 30; ++y)
     for (int x = 25; x < 115; ++x)
       assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+  // Once the test date is complete, restoring the real date animates again.
+  date.tm_mday = 4;
+  dateScene.render(animated, date, .1f);
+  assert(!dateScene.dateWorkComplete());
+  for (int i = 0; i < 10000; ++i) dateScene.render(animated, date, .1f);
+  assert(dateScene.dateWorkComplete());
+  BuilderScene restored;
+  restored.render(expected, date, 0);
+  for (int y = 0; y < 30; ++y) for (int x = 25; x < 115; ++x)
+    assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
   // Interrupt date work after the ladder is deployed. Time must catch up
   // while the date is still unfinished, then the date must finish as well.
   BuilderScene interrupted, target;

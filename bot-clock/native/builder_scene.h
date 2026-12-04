@@ -16,6 +16,8 @@ class BuilderScene {
   // Remember the requested position until another tap replaces it.
   void goTo(float x) { tapX_ = std::clamp(x, 0.f, 159.f); hasTapX_ = true; tap(); }
   float workerX() const { return manX_; }
+  // True after the requested date is in place and date equipment is stored.
+  bool dateWorkComplete() const { return dateWorkComplete_; }
 
   // Advance the animation by dt seconds and draw it into the logical frame.
   // The supplied local time determines both the digits and the sleep pose.
@@ -204,6 +206,8 @@ class BuilderScene {
     if (state_ == DateReturnLadder && walk(6)) {
       ladderCarried_ = false; ladderCharacter_ = -1; state_ = DateSelect;
     }
+    dateWorkComplete_ = state_ == Idle && !ladderDeployed_ && !ladderCarried_;
+    for (int i = 0; i < 60; ++i) dateWorkComplete_ &= dateSlots_[i] == dateWanted[i];
 
     // Establish the palette and repaint the whole logical scene each frame.
     // RGB565 matches the display format; the row gradient adds depth.
@@ -313,6 +317,7 @@ class BuilderScene {
   enum State { Idle, WalkToSource, WalkToCrate, WalkWithBar, DateSelect, DateToCrate, DateToLadder, DateToPosition, DateClimb, DateDescend, DateCollectForStorage, DateReturnLadder, DateReturnCrate } state_ = Idle;
 
   bool dateSlots_[60]{}, dateAdding_ = false, ladderCarried_ = false, ladderDeployed_ = false;
+  bool dateWorkComplete_ = false;
   int dateIndex_ = -1, ladderCharacter_ = -1;
   float ladderX_ = 6, climb_ = 0;
 
