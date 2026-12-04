@@ -25,13 +25,11 @@ int main(int argc, char** argv) {
     close(fd);
     return 1;
   }
-  if (var.bits_per_pixel != 16 || var.red.offset != 11 || var.red.length != 5 ||
-      var.green.offset != 5 || var.green.length != 6 || var.blue.offset != 0 ||
-      var.blue.length != 5 || var.xres != 320 || var.yres != 240 || var.xoffset != 0 ||
+  if (var.bits_per_pixel != 16 || var.red.offset != 11 || var.red.length != 5 || var.green.offset != 5 || var.green.length != 6 ||
+      var.blue.offset != 0 || var.blue.length != 5 || var.xres != 320 || var.yres != 240 || var.xoffset != 0 ||
       var.yoffset != 0 || fixed.line_length < var.xres * 2 ||
       fixed.smem_len < static_cast<unsigned long>(fixed.line_length) * var.yres) {
-    std::cerr
-        << "Unsupported framebuffer geometry, offset, stride or pixel format; no pixels written.\n";
+    std::cerr << "Unsupported framebuffer geometry, offset, stride or pixel format; no pixels written.\n";
     close(fd);
     return 1;
   }
@@ -42,13 +40,14 @@ int main(int argc, char** argv) {
     return 1;
   }
   const uint16_t colours[] = {0xf800, 0x07e0, 0x001f, 0xffff, 0x0000};
-  const char* names[] = {"red", "green", "blue", "white", "black"};
+  const char* names[]      = {"red", "green", "blue", "white", "black"};
   for (int i = 0; i < 5; ++i) {
     std::cout << names[i] << std::endl;
     for (unsigned y = 0; y < var.yres; ++y) {
-      auto* row =
-          reinterpret_cast<uint16_t*>(static_cast<unsigned char*>(mapping) + y * fixed.line_length);
-      for (unsigned x = 0; x < var.xres; ++x) row[x] = colours[i];
+      auto* row = reinterpret_cast<uint16_t*>(static_cast<unsigned char*>(mapping) + y * fixed.line_length);
+      for (unsigned x = 0; x < var.xres; ++x) {
+        row[x] = colours[i];
+      }
     }
     sleep(2);
   }

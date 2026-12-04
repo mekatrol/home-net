@@ -2,6 +2,7 @@
 #include <cassert>
 #include <vector>
 using botclock::Gesture;
+
 int main() {
   std::vector<Gesture::Event> events;
   Gesture g([&](Gesture::Event e) { events.push_back(e); });

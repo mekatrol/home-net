@@ -2,6 +2,7 @@
 #include <cassert>
 #include <climits>
 using namespace botclock;
+
 int main() {
   assert(rgb565(255, 0, 0) == 0xf800 && rgb565(0, 255, 0) == 0x07e0);
   assert(rgb565(0, 0, 255) == 0x001f && rgb565(255, 255, 255) == 0xffff);
