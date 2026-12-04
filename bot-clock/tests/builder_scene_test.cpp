@@ -46,6 +46,32 @@ int main() {
   for (int y = 0; y < 30; ++y)
     for (int x = 25; x < 115; ++x)
       assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+  // Interrupt date work after the ladder is deployed. Time must catch up
+  // while the date is still unfinished, then the date must finish as well.
+  BuilderScene interrupted, target;
+  tm changing{}; changing.tm_hour = 12; changing.tm_mday = 4; changing.tm_mon = 11;
+  interrupted.render(animated, changing, 0);
+  changing.tm_mday = 5;
+  for (int i = 0; i < 80; ++i) interrupted.render(animated, changing, .1f);
+  changing.tm_min = 1;
+  target.render(expected, changing, 0);
+  bool timeFinishedBeforeDate = false;
+  for (int i = 0; i < 10000; ++i) {
+    interrupted.render(animated, changing, .1f);
+    bool timeMatches = true, dateMatches = true;
+    for (int d = 0; d < 4; ++d) for (int s = 0; s < 7; ++s) {
+      BuilderBar b = builderSlot(d, s);
+      int x = int(b.x), y = int(b.y + 16);
+      if ((animated.pixels()[y * 160 + x] == rgb565(0, 220, 255)) !=
+          (expected.pixels()[y * 160 + x] == rgb565(0, 220, 255))) timeMatches = false;
+    }
+    for (int y = 0; y < 30; ++y) for (int x = 25; x < 115; ++x)
+      if ((animated.pixels()[y * 160 + x] == red) != (expected.pixels()[y * 160 + x] == red)) dateMatches = false;
+    if (timeMatches && !dateMatches) timeFinishedBeforeDate = true;
+  }
+  assert(timeFinishedBeforeDate);
+  for (int y = 0; y < 30; ++y) for (int x = 25; x < 115; ++x)
+    assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
   scene.goTo(80);
   for (int i = 0; i < 100; ++i) scene.render(frame, time, .1f);
   assert(std::fabs(scene.workerX() - 80) < .01f);

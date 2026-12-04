@@ -54,7 +54,21 @@ class BuilderScene {
     wave_ = std::max(0.f, wave_ - dt);
     // Prefer reusing an unwanted bar; fetch one from the crate only when no
     // existing bar can be removed. A missing destination returns it there.
-    if (state_ == Idle) {
+    bool timePending = false;
+    for (int i = 0; i < 28; ++i) timePending |= slots_[i] != wanted[i];
+    // Put down date equipment and descend before switching to time work.
+    // A deployed ladder can stay wherever it is until date work resumes.
+    if (timePending && state_ >= DateSelect) {
+      if (state_ == DateClimb) state_ = DateDescend;
+      if (state_ != DateDescend) {
+        if (ladderCarried_) {
+          ladderCarried_ = false; ladderDeployed_ = true;
+          ladderX_ = manX_; ladderCharacter_ = -1;
+        }
+        state_ = carried_ ? DateReturnCrate : Idle;
+      }
+    }
+    if (state_ == Idle && !timePending) {
       for (int i = 0; i < 60; ++i) {
         if (dateSlots_[i] != dateWanted[i]) { state_ = DateSelect; break; }
       }
@@ -62,7 +76,7 @@ class BuilderScene {
     // Finish one character before moving the ladder to another character.
     if (state_ == DateSelect) {
       dateIndex_ = -1;
-      if (ladderDeployed_) {
+      if (ladderDeployed_ && ladderCharacter_ >= 0) {
         for (int i = ladderCharacter_ * 12; i < (ladderCharacter_ + 1) * 12; ++i) {
           if (dateSlots_[i] != dateWanted[i]) { dateIndex_ = i; break; }
         }
