@@ -5,8 +5,8 @@
 
 namespace botclock {
 Frame::Frame(int width, int height) : width_(width), height_(height) {
-  if (width <= 0 || height <= 0 || static_cast<size_t>(width) >
-      std::numeric_limits<size_t>::max() / static_cast<size_t>(height))
+  if (width <= 0 || height <= 0 ||
+      static_cast<size_t>(width) > std::numeric_limits<size_t>::max() / static_cast<size_t>(height))
     throw std::invalid_argument("invalid framebuffer dimensions");
   pixels_.resize(static_cast<size_t>(width) * height);
 }
@@ -34,11 +34,12 @@ std::vector<Rect> dirtyRegions(const Frame& current, const Frame& previous) {
     while (left <= right && current.pixels()[row + left] == previous.pixels()[row + left]) ++left;
     if (left > right) continue;
     while (current.pixels()[row + right] == previous.pixels()[row + right]) --right;
-    if (!result.empty() && result.back().y + result.back().height == y &&
-        result.back().x == left && result.back().width == right - left + 1)
+    if (!result.empty() && result.back().y + result.back().height == y && result.back().x == left &&
+        result.back().width == right - left + 1)
       ++result.back().height;
-    else result.push_back({left, y, right - left + 1, 1});
+    else
+      result.push_back({left, y, right - left + 1, 1});
   }
   return result;
 }
-}
+}  // namespace botclock

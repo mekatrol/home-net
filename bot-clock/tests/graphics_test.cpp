@@ -14,6 +14,10 @@ int main() {
   a.pixel(-1, 0, 1);
   assert(dirtyRegions(a, b).size() == 1);
   bool rejected = false;
-  try { Frame bad(0, 1); } catch (...) { rejected = true; }
+  try {
+    Frame bad(0, 1);
+  } catch (...) {
+    rejected = true;
+  }
   assert(rejected);
 }
