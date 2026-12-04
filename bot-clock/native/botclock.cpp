@@ -205,15 +205,24 @@ int main(int argc, char** argv) {
           haveModeText = true;
           lastModeText = content;
           mode         = parseRuntimeMode(content);
+          // Apply sky-only overrides when the file changes. Selecting any
+          // other mode restores the normal local-time sky automatically.
+          builder.setSkyTestMode(mode.kind == RuntimeMode::SkyDay     ? 1
+                                 : mode.kind == RuntimeMode::SkyNight ? 2
+                                 : mode.kind == RuntimeMode::Birds    ? 3
+                                                                      : 0);
           if (mode.kind == RuntimeMode::Wave) {
             builder.tap();
           }
           std::cerr << "Runtime mode: "
-                    << (mode.kind == RuntimeMode::Sleep  ? "sleep"
-                        : mode.kind == RuntimeMode::Time ? "time"
-                        : mode.kind == RuntimeMode::Wave ? "wave"
-                        : mode.kind == RuntimeMode::Date ? "date"
-                                                         : "default")
+                    << (mode.kind == RuntimeMode::Sleep      ? "sleep"
+                        : mode.kind == RuntimeMode::Time     ? "time"
+                        : mode.kind == RuntimeMode::Wave     ? "wave"
+                        : mode.kind == RuntimeMode::Date     ? "date"
+                        : mode.kind == RuntimeMode::SkyDay   ? "sky-day"
+                        : mode.kind == RuntimeMode::SkyNight ? "sky-night"
+                        : mode.kind == RuntimeMode::Birds    ? "birds"
+                                                             : "default")
                     << '\n';
         }
       }

@@ -1,7 +1,8 @@
 # BotClock
 
 BotClock is a work-in-progress native Linux clock. Its provisional Builder
-scene has a worker who carries digit bars, sleeps, and waves. Weather, additional
+scene has a worker who carries digit bars, sleeps, and waves, with a local-time
+animated sky and birds. Weather, additional
 animations, faces, settings, alarms and the web interface are not yet complete.
 See [PORTING.md](PORTING.md) for current limitations.
 
@@ -105,7 +106,7 @@ echo stmpe_ts | sudo tee /etc/modules-load.d/botclock-touch.conf
 Touch is optional; the clock runs without it. A single tap sends the worker
 toward that horizontal position after any pending clock-bar changes. The worker
 returns to the most recently tapped position after later time changes. A double
-tap toggles the hour format. Touch uses the rotated display’s ABS_Y axis, calibrated from edge readings
+tap toggles the hour format. Touch uses the rotated displayï¿½s ABS_Y axis, calibrated from edge readings
 on the existing clock. Other installations may need different calibration. Display and touch
 drivers must not compete with a separate userspace SPI driver.
 
@@ -130,9 +131,10 @@ system time and operating-system time synchronisation are used. Ctrl+C stops a
 foreground instance. A colour diagnostic is available as
 `./build-botclock/botclock-display-test /dev/fb1`.
 
-Runtime animation modes and a displayed-time override can be changed without
-restarting; see [MODE_TESTING.md](MODE_TESTING.md). These modes do not change
-the system clock and do not implement unimplemented animations.
+Runtime modes can test the daytime sky, night sky, birds, sleep, wave, time
+and date without restarting. For example, set `mode=birds` in the mode file
+to start the birds immediately. See [MODE_TESTING.md](MODE_TESTING.md) for
+commands and details. These modes do not change the system clock.
 
 ## Start on boot
 

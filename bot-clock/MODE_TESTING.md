@@ -32,8 +32,27 @@ mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
 
 The worker rebuilds the requested date, puts the ladder away, then rebuilds the
 actual local date. The time remains driven by the system clock throughout.
-Change the file contents to run another date test. To return to real time and
-ordinary behaviour immediately:
+Change the file contents to run another date test.
+
+To test the sky and birds without changing the displayed time or date, use one
+of these values in `mode.conf`:
+
+- `mode=sky-day` shows the daytime sun and drifting cloud.
+- `mode=sky-night` shows the moon and stars.
+- `mode=birds` shows the daytime sky and starts both birds immediately. They
+  seek available top digit bars and fly away if the worker approaches. If no
+  top bar is available they wait until one appears.
+
+For example:
+
+```sh
+printf 'mode=birds\n' > ~/.config/botclock/mode.tmp
+mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
+```
+
+Select another mode and then `birds` again to restart the bird test. Sky test
+modes do not force the worker awake or change the time and date animations.
+To return to real time and ordinary behaviour immediately:
 
 ```sh
 printf 'mode=default\n' > ~/.config/botclock/mode.tmp

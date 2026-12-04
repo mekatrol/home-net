@@ -1,5 +1,6 @@
 #pragma once
 #include "builder_geometry.h"
+#include "builder_sky.h"
 #include "graphics.h"
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,9 @@ class BuilderScene {
   }
 
   float workerX() const { return manX_; }
+
+  // Forward test overrides only to the sky; clock and date work stay live.
+  void setSkyTestMode(int mode) { sky_.setTestMode(mode); }
 
   // True after the requested date is in place and date equipment is stored.
   bool dateWorkComplete() const { return dateWorkComplete_; }
@@ -289,6 +293,9 @@ class BuilderScene {
                  rgb565(static_cast<unsigned char>(6 + 16 * a / 255), static_cast<unsigned char>(10 - 4 * a / 255),
                         static_cast<unsigned char>(30 + 14 * a / 255)));
     }
+    // Paint ambient effects before the time, date, ladder and worker so
+    // their foreground pixels remain readable throughout an animation.
+    sky_.draw(f, time, dt, slots_, manX_, state_ != Idle || walkingToTap, forceSleep);
     // The horizontal ground line anchors both the character and the crate.
     line(f, 0, 108, 159, 108, rgb565(60, 70, 110));
     // Draw only bars currently in place; a carried bar is drawn with the figure.
@@ -387,6 +394,8 @@ class BuilderScene {
   }
 
  private:
+  BuilderSky sky_;
+
   // State records the current stage of moving one bar. Source and destination
   // use -1 when absent; slots_ records what is actually visible, not desired.
   enum State {

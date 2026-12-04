@@ -6,7 +6,7 @@ namespace botclock {
 // Optional overrides loaded from a small text file. Time uses a 24-hour
 // hour/minute pair; Default leaves the clock driven by local system time.
 struct RuntimeMode {
-  enum Kind { Default, Sleep, Time, Wave, Date } kind = Default;
+  enum Kind { Default, Sleep, Time, Wave, Date, SkyDay, SkyNight, Birds } kind = Default;
 
   int hour = 0, minute = 0;
   int month = 0, day = 0;
@@ -66,6 +66,19 @@ inline RuntimeMode parseRuntimeMode(const std::string& text) {
   }
   if (mode == "wave" && !haveTime && !haveDate) {
     return {RuntimeMode::Wave, 0, 0};
+  }
+  // Sky demonstrations take no extra fields: accepting a time or date here
+  // could otherwise look like an override even though those digits stay live.
+  if (!haveTime && !haveDate) {
+    if (mode == "sky-day") {
+      return {RuntimeMode::SkyDay};
+    }
+    if (mode == "sky-night") {
+      return {RuntimeMode::SkyNight};
+    }
+    if (mode == "birds") {
+      return {RuntimeMode::Birds};
+    }
   }
   if (mode == "date" && haveDate && !haveTime) {
     if (date.size() != 5 || date[2] != '-' || date[0] < '0' || date[0] > '9' || date[1] < '0' || date[1] > '9' || date[3] < '0' ||

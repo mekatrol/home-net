@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 using namespace botclock;
+
 int main() {
   auto dateMode = parseRuntimeMode("mode=date\ndate=12-04\n");
   assert(dateMode.kind == RuntimeMode::Date && dateMode.month == 12 && dateMode.day == 4);
@@ -10,26 +11,59 @@ int main() {
   assert(parseRuntimeMode("mode=date\ndate=02-30\n").kind == RuntimeMode::Default);
   assert(parseRuntimeMode("mode=date\ndate=13-01\n").kind == RuntimeMode::Default);
   assert(parseRuntimeMode("mode=date\ndate=12-04\ntime=12:00\n").kind == RuntimeMode::Default);
+  // The sky animates independently of the foreground, and changes at night.
+  BuilderSky sky;
+  bool perches[28]{};
+  perches[0] = true;
+  Frame daytime(160, 128), later(160, 128), nighttime(160, 128);
+  tm skyTime{};
+  skyTime.tm_hour = 12;
+  sky.draw(daytime, skyTime, 0, perches, 129, false, false);
+  sky.draw(later, skyTime, 8, perches, 129, false, false);
+  assert(daytime.pixels() != later.pixels());
+  skyTime.tm_hour = 2;
+  sky.draw(nighttime, skyTime, 0, perches, 129, false, false);
+  assert(nighttime.pixels() != later.pixels());
+  assert(parseRuntimeMode("mode=sky-day\n").kind == RuntimeMode::SkyDay);
+  assert(parseRuntimeMode("mode=sky-night\n").kind == RuntimeMode::SkyNight);
+  assert(parseRuntimeMode("mode=birds\n").kind == RuntimeMode::Birds);
+  assert(parseRuntimeMode("mode=birds\ntime=12:00\n").kind == RuntimeMode::Default);
+  BuilderSky overrideSky;
+  Frame forcedDay(160, 128), forcedNight(160, 128);
+  overrideSky.setTestMode(1);
+  overrideSky.draw(forcedDay, skyTime, 0, perches, 129, false, false);
+  overrideSky.setTestMode(2);
+  overrideSky.draw(forcedNight, skyTime, 0, perches, 129, false, false);
+  assert(forcedDay.pixels() != forcedNight.pixels());
   Frame frame(160, 128);
   BuilderScene scene;
-  tm time{}; time.tm_hour = 12; time.tm_min = 0;
+  tm time{};
+  time.tm_hour = 12;
+  time.tm_min  = 0;
   scene.render(frame, time, 0);
   scene.goTo(10);
   scene.render(frame, time, 1);
   assert(scene.workerX() < 129 && scene.workerX() > 10);
   time.tm_min = 1;
-  for (int i = 0; i < 2000; ++i) scene.render(frame, time, .1f);
+  for (int i = 0; i < 2000; ++i) {
+    scene.render(frame, time, .1f);
+  }
   assert(std::fabs(scene.workerX() - 10) < .01f);
   time.tm_min = 2;
   scene.render(frame, time, .1f);
   assert(scene.workerX() > 10);
-  for (int i = 0; i < 2000; ++i) scene.render(frame, time, .1f);
+  for (int i = 0; i < 2000; ++i) {
+    scene.render(frame, time, .1f);
+  }
   assert(std::fabs(scene.workerX() - 10) < .01f);
   // A day change must use the ladder at the left, and eventually produce the
   // same date pixels as a scene started directly on the new date.
   Frame animated(160, 128), expected(160, 128);
   BuilderScene dateScene, freshScene;
-  tm date{}; date.tm_hour = 12; date.tm_mday = 4; date.tm_mon = 11;
+  tm date{};
+  date.tm_hour = 12;
+  date.tm_mday = 4;
+  date.tm_mon  = 11;
   dateScene.render(animated, date, 0);
   // The D has a full left stem and angled right corners distinct from zero.
   const auto red = rgb565(255, 40, 40);
@@ -42,49 +76,78 @@ int main() {
   dateScene.render(animated, date, 0.1f);
   assert(dateScene.workerX() < 129);
   assert(!dateScene.dateWorkComplete());
-  for (int i = 0; i < 10000; ++i) dateScene.render(animated, date, .1f);
+  for (int i = 0; i < 10000; ++i) {
+    dateScene.render(animated, date, .1f);
+  }
   assert(dateScene.dateWorkComplete());
   freshScene.render(expected, date, 0);
-  for (int y = 0; y < 30; ++y)
-    for (int x = 25; x < 115; ++x)
+  for (int y = 0; y < 30; ++y) {
+    for (int x = 25; x < 115; ++x) {
       assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+    }
+  }
   // Once the test date is complete, restoring the real date animates again.
   date.tm_mday = 4;
   dateScene.render(animated, date, .1f);
   assert(!dateScene.dateWorkComplete());
-  for (int i = 0; i < 10000; ++i) dateScene.render(animated, date, .1f);
+  for (int i = 0; i < 10000; ++i) {
+    dateScene.render(animated, date, .1f);
+  }
   assert(dateScene.dateWorkComplete());
   BuilderScene restored;
   restored.render(expected, date, 0);
-  for (int y = 0; y < 30; ++y) for (int x = 25; x < 115; ++x)
-    assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+  for (int y = 0; y < 30; ++y) {
+    for (int x = 25; x < 115; ++x) {
+      assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+    }
+  }
   // Interrupt date work after the ladder is deployed. Time must catch up
   // while the date is still unfinished, then the date must finish as well.
   BuilderScene interrupted, target;
-  tm changing{}; changing.tm_hour = 12; changing.tm_mday = 4; changing.tm_mon = 11;
+  tm changing{};
+  changing.tm_hour = 12;
+  changing.tm_mday = 4;
+  changing.tm_mon  = 11;
   interrupted.render(animated, changing, 0);
   changing.tm_mday = 5;
-  for (int i = 0; i < 80; ++i) interrupted.render(animated, changing, .1f);
+  for (int i = 0; i < 80; ++i) {
+    interrupted.render(animated, changing, .1f);
+  }
   changing.tm_min = 1;
   target.render(expected, changing, 0);
   bool timeFinishedBeforeDate = false;
   for (int i = 0; i < 10000; ++i) {
     interrupted.render(animated, changing, .1f);
     bool timeMatches = true, dateMatches = true;
-    for (int d = 0; d < 4; ++d) for (int s = 0; s < 7; ++s) {
-      BuilderBar b = builderSlot(d, s);
-      int x = int(b.x), y = int(b.y + 16);
-      if ((animated.pixels()[y * 160 + x] == rgb565(0, 220, 255)) !=
-          (expected.pixels()[y * 160 + x] == rgb565(0, 220, 255))) timeMatches = false;
+    for (int d = 0; d < 4; ++d) {
+      for (int s = 0; s < 7; ++s) {
+        BuilderBar b = builderSlot(d, s);
+        int x = int(b.x), y = int(b.y + 16);
+        if ((animated.pixels()[y * 160 + x] == rgb565(0, 220, 255)) != (expected.pixels()[y * 160 + x] == rgb565(0, 220, 255))) {
+          timeMatches = false;
+        }
+      }
     }
-    for (int y = 0; y < 30; ++y) for (int x = 25; x < 115; ++x)
-      if ((animated.pixels()[y * 160 + x] == red) != (expected.pixels()[y * 160 + x] == red)) dateMatches = false;
-    if (timeMatches && !dateMatches) timeFinishedBeforeDate = true;
+    for (int y = 0; y < 30; ++y) {
+      for (int x = 25; x < 115; ++x) {
+        if ((animated.pixels()[y * 160 + x] == red) != (expected.pixels()[y * 160 + x] == red)) {
+          dateMatches = false;
+        }
+      }
+    }
+    if (timeMatches && !dateMatches) {
+      timeFinishedBeforeDate = true;
+    }
   }
   assert(timeFinishedBeforeDate);
-  for (int y = 0; y < 30; ++y) for (int x = 25; x < 115; ++x)
-    assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+  for (int y = 0; y < 30; ++y) {
+    for (int x = 25; x < 115; ++x) {
+      assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+    }
+  }
   scene.goTo(80);
-  for (int i = 0; i < 100; ++i) scene.render(frame, time, .1f);
+  for (int i = 0; i < 100; ++i) {
+    scene.render(frame, time, .1f);
+  }
   assert(std::fabs(scene.workerX() - 80) < .01f);
 }
