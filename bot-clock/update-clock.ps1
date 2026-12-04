@@ -17,9 +17,8 @@ $archive = Join-Path ([IO.Path]::GetTempPath()) ("botclock-update-" + [guid]::Ne
 try {
     & tar -C $PSScriptRoot -cf $archive CMakeLists.txt README.md MODE_TESTING.md PORTING.md update-clock.sh update-clock.ps1 native tests systemd
     if ($LASTEXITCODE -ne 0) { throw "Could not create the project archive." }
-    # Run each remote step only if the preceding step succeeded. sudo -n
-    # avoids a password prompt when restart permission is unavailable.
-    $command = "mkdir -p '$RemoteDirectory' && tar -xf - -C '$RemoteDirectory' && cd '$RemoteDirectory' && cmake -S . -B build-botclock -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-botclock -j2 && ctest --test-dir build-botclock --output-on-failure && sudo -n systemctl restart botclock.service && systemctl is-active --quiet botclock.service"
+    # Transfer and build first; the archive occupies SSH standard input.
+    $command = "mkdir -p '$RemoteDirectory' && tar -xf - -C '$RemoteDirectory' && cd '$RemoteDirectory' && cmake -S . -B build-botclock -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-botclock -j2 && ctest --test-dir build-botclock --output-on-failure"
     $start = New-Object System.Diagnostics.ProcessStartInfo
     $start.FileName = 'ssh'
     $start.Arguments = '-i "' + $IdentityFile + '" -o IdentitiesOnly=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no ' + $TargetHost + ' "' + $command + '"'
@@ -32,7 +31,10 @@ try {
     try { $stream.CopyTo($process.StandardInput.BaseStream) }
     finally { $stream.Dispose(); $process.StandardInput.Close() }
     $process.WaitForExit()
-    if ($process.ExitCode -ne 0) { throw "Remote transfer, build, tests, or service restart failed." }
+    if ($process.ExitCode -ne 0) { throw "Remote transfer, build, or tests failed; the service was not restarted." }
+    # Use a separate interactive SSH session so sudo can prompt if necessary.
+    & ssh -t -i $IdentityFile -o IdentitiesOnly=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no $TargetHost "sudo systemctl restart botclock.service && systemctl is-active --quiet botclock.service"
+    if ($LASTEXITCODE -ne 0) { throw "Service restart or active check failed." }
     Write-Host "BotClock updated and service is active."
 }
 finally { Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue }

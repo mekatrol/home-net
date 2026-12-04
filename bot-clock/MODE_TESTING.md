@@ -22,8 +22,17 @@ printf 'mode=time\ntime=12:34\n' > ~/.config/botclock/mode.tmp
 mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
 ```
 
-Changing that time again lets the worker rebuild the digits. To return to real
-time and ordinary behaviour:
+Changing that time again lets the worker rebuild the digits. To test the date,
+set a month and day in `MM-DD` format (February 29 is accepted):
+
+```sh
+printf 'mode=date\ndate=12-04\n' > ~/.config/botclock/mode.tmp
+mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
+```
+
+Change the date again to watch the worker use the ladder and rebuild its
+segments. The time remains driven by the system clock. To return to real time,
+real date, and ordinary behaviour:
 
 ```sh
 printf 'mode=default\n' > ~/.config/botclock/mode.tmp

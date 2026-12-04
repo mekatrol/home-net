@@ -161,13 +161,12 @@ Once the service is installed, run an update from this directory on your
 computer. The scripts copy the project files to the clock, build and run the
 tests there, then restart `botclock.service` and check that it is active. A
 failed copy, build or test stops the update before the restart. Existing remote
-files that are no longer in the project are not deleted. The scripts use one
-SSH connection and default to the private key `~/.ssh/botclock_codex`. SSH key
+files that are no longer in the project are not deleted. The scripts use separate SSH connections for the build and service restart,
+and default to the private key `~/.ssh/botclock_codex`. SSH key
 authentication must already be configured on the device. An encrypted key may
 ask for its passphrase; load it into an SSH agent to avoid that prompt. SSH and
-tar are required locally, and tar, CMake and passwordless sudo permission to
-restart `botclock.service` are required on the device. The scripts use
-`sudo -n` and fail rather than prompt if that permission is unavailable.
+tar are required locally, and tar and CMake are required on the device. The account must have sudo permission
+to restart `botclock.service`; the restart prompts for its password if needed.
 
 On Windows PowerShell:
 

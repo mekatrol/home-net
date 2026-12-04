@@ -6,9 +6,10 @@ namespace botclock {
 // Optional overrides loaded from a small text file. Time uses a 24-hour
 // hour/minute pair; Default leaves the clock driven by local system time.
 struct RuntimeMode {
-  enum Kind { Default, Sleep, Time, Wave } kind = Default;
+  enum Kind { Default, Sleep, Time, Wave, Date } kind = Default;
 
   int hour = 0, minute = 0;
+  int month = 0, day = 0;
 };
 
 // Invalid, incomplete, or unknown input always resolves to normal behaviour.
@@ -19,8 +20,8 @@ inline RuntimeMode parseRuntimeMode(const std::string& text) {
     return {};
   }
   std::istringstream input(text);
-  std::string line, mode, time;
-  bool haveMode = false, haveTime = false;
+  std::string line, mode, time, date;
+  bool haveMode = false, haveTime = false, haveDate = false;
   // Ignore surrounding whitespace and whole-line comments, but reject unknown
   // or repeated keys so mistakes do not silently select an unexpected mode.
   auto trim = [](std::string s) {
@@ -45,6 +46,9 @@ inline RuntimeMode parseRuntimeMode(const std::string& text) {
     } else if (key == "time" && !haveTime) {
       time     = value;
       haveTime = true;
+    } else if (key == "date" && !haveDate) {
+      date = value;
+      haveDate = true;
     } else {
       return {};
     }
@@ -54,16 +58,26 @@ inline RuntimeMode parseRuntimeMode(const std::string& text) {
   if (!haveMode) {
     return {};
   }
-  if (mode == "default" && !haveTime) {
+  if (mode == "default" && !haveTime && !haveDate) {
     return {};
   }
-  if (mode == "sleep" && !haveTime) {
+  if (mode == "sleep" && !haveTime && !haveDate) {
     return {RuntimeMode::Sleep, 0, 0};
   }
-  if (mode == "wave" && !haveTime) {
+  if (mode == "wave" && !haveTime && !haveDate) {
     return {RuntimeMode::Wave, 0, 0};
   }
-  if (mode != "time" || !haveTime || time.size() != 5 || time[2] != ':' || time[0] < '0' || time[0] > '9' || time[1] < '0' ||
+  if (mode == "date" && haveDate && !haveTime) {
+    if (date.size() != 5 || date[2] != '-' || date[0] < '0' || date[0] > '9' ||
+        date[1] < '0' || date[1] > '9' || date[3] < '0' || date[3] > '9' ||
+        date[4] < '0' || date[4] > '9') return {};
+    int month = (date[0] - '0') * 10 + date[1] - '0';
+    int day = (date[3] - '0') * 10 + date[4] - '0';
+    constexpr int days[] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (month < 1 || month > 12 || day < 1 || day > days[month - 1]) return {};
+    return {RuntimeMode::Date, 0, 0, month, day};
+  }
+  if (haveDate || mode != "time" || !haveTime || time.size() != 5 || time[2] != ':' || time[0] < '0' || time[0] > '9' || time[1] < '0' ||
       time[1] > '9' || time[3] < '0' || time[3] > '9' || time[4] < '0' || time[4] > '9') {
     return {};
   }

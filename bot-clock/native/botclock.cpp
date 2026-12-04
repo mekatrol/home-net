@@ -78,7 +78,7 @@ static void roundRect(Frame& f, int x, int y, int w, int h, int radius, uint16_t
     return;
   }
   // Limit the radius so opposing corners cannot overlap. Pixels outside each
-  // corner’s quarter-circle are omitted, leaving a solid centre and edges.
+  // cornerâ€™s quarter-circle are omitted, leaving a solid centre and edges.
   radius = std::min(radius, std::min(w, h) / 2);
   for (int py = 0; py < h; ++py) {
     for (int px = 0; px < w; ++px) {
@@ -119,7 +119,7 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
-  // Respect an explicitly configured timezone, otherwise use the project’s
+  // Respect an explicitly configured timezone, otherwise use the projectâ€™s
   // Sydney default before converting wall-clock time to local time.
   if (!std::getenv("TZ")) {
     setenv("TZ", "Australia/Sydney", 0);
@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
     auto nextModeCheck = std::chrono::steady_clock::now();
     int touch          = openTouch();
     bool h24           = true;
-    // A single tap waves; a double tap toggles the normal clock’s hour format.
+    // A single tap waves; a double tap toggles the normal clockâ€™s hour format.
     // The rotated PiTFT maps screen left/right to decreasing raw ABS_Y.
     // These endpoints were measured at the display edges.
     constexpr float touchLeft = 3586.f, touchRight = 456.f;
@@ -158,7 +158,7 @@ int main(int argc, char** argv) {
     });
     bool first = true;
     // Segment brightness changes gradually. xs and segments define the four
-    // digit origins and seven rectangles; map gives the active bits for 0–9.
+    // digit origins and seven rectangles; map gives the active bits for 0â€“9.
     float levels[4][7]{};
     constexpr int xs[]            = {16, 46, 88, 118};
     constexpr unsigned char map[] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
@@ -212,6 +212,7 @@ int main(int argc, char** argv) {
                     << (mode.kind == RuntimeMode::Sleep  ? "sleep"
                         : mode.kind == RuntimeMode::Time ? "time"
                         : mode.kind == RuntimeMode::Wave ? "wave"
+                        : mode.kind == RuntimeMode::Date ? "date"
                                                          : "default")
                     << '\n';
         }
@@ -229,6 +230,10 @@ int main(int argc, char** argv) {
       if (mode.kind == RuntimeMode::Time) {
         t.tm_hour = mode.hour;
         t.tm_min  = mode.minute;
+      }
+      if (mode.kind == RuntimeMode::Date) {
+        t.tm_mon = mode.month - 1;
+        t.tm_mday = mode.day;
       }
       // Use integer microseconds to retain subsecond precision after long uptimes.
       auto us        = std::chrono::duration_cast<std::chrono::microseconds>(wall.time_since_epoch()).count();
