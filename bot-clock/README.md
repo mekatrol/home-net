@@ -102,8 +102,12 @@ If this makes touch work, load it at boot:
 echo stmpe_ts | sudo tee /etc/modules-load.d/botclock-touch.conf
 ```
 
-Touch is optional; the clock runs without it. Display and touch drivers must
-not compete with a separate userspace SPI driver.
+Touch is optional; the clock runs without it. A single tap sends the worker
+toward that horizontal position after any pending clock-bar changes. The worker
+returns to the most recently tapped position after later time changes. A double
+tap toggles the hour format. Touch uses the rotated display’s ABS_Y axis, calibrated from edge readings
+on the existing clock. Other installations may need different calibration. Display and touch
+drivers must not compete with a separate userspace SPI driver.
 
 ## Build and run
 

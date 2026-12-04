@@ -13,6 +13,10 @@ class BuilderScene {
   // A tap starts a short wave; the countdown is advanced during rendering.
   void tap() { wave_ = 1.6f; }
 
+  // Remember the requested position until another tap replaces it.
+  void goTo(float x) { tapX_ = std::clamp(x, 0.f, 159.f); hasTapX_ = true; tap(); }
+  float workerX() const { return manX_; }
+
   // Advance the animation by dt seconds and draw it into the logical frame.
   // The supplied local time determines both the digits and the sleep pose.
   void render(Frame& f, const tm& time, float dt, bool forceSleep = false) {
@@ -72,6 +76,12 @@ class BuilderScene {
       manX_ += face_ * step;
       return false;
     };
+    // Bar work always wins; return to the remembered position when it is done.
+    bool walkingToTap = false;
+    if (state_ == Idle && hasTapX_ && std::fabs(manX_ - tapX_) > .01f) {
+      walkingToTap = true;
+      walk(tapX_);
+    }
     // Pick up the chosen bar, then re-evaluate the destination while carrying
     // it because the requested time can change during the walk.
     if (state_ == WalkToSource && walk(target_.x)) {
@@ -131,7 +141,7 @@ class BuilderScene {
     line(f, 154, 96, 154, 106, orange);
     // The source uses 23:00 through 06:59 for the Builder's sleep period.
     // This is a provisional lying pose; sleep particles and transitions remain unfinished.
-    if (state_ == Idle && (forceSleep || time.tm_hour >= 23 || time.tm_hour < 7) && wave_ <= 0) {
+    if (state_ == Idle && !walkingToTap && (forceSleep || time.tm_hour >= 23 || time.tm_hour < 7) && wave_ <= 0) {
       // A subtle vertical movement suggests breathing without changing the
       // character’s horizontal position or advancing the bar-moving state.
       float breath = std::sin(clock_ * 1.25f) * .45f;
@@ -146,7 +156,7 @@ class BuilderScene {
     }
     // Animate alternating feet while moving. Two-link inverse kinematics keeps
     // the legs connected even as their target positions swing.
-    float step = state_ == Idle ? 0 : std::sin(clock_ * 9.f) * 3.2f;
+    float step = state_ == Idle && !walkingToTap ? 0 : std::sin(clock_ * 9.f) * 3.2f;
     BuilderPoint hip{manX_, 97}, neck{manX_ + face_, 87}, head{manX_ + face_ * 1.5f, 82};
     // Opposite phases make the feet alternate. Lift the forward foot slightly
     // so walking reads clearly even on the small logical display.
@@ -199,6 +209,8 @@ class BuilderScene {
   // The initial position is next to the crate. clock_ drives periodic motion
   // and wave_ is the remaining time for the tap response, both in seconds.
   float manX_ = 129, clock_ = 0, wave_ = 0;
+  float tapX_ = 0;
+  bool hasTapX_ = false;
   // The target stores a bar location while the character walks toward it.
   BuilderBar target_{};
 

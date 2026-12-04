@@ -140,12 +140,20 @@ int main(int argc, char** argv) {
     int touch          = openTouch();
     bool h24           = true;
     // A single tap waves; a double tap toggles the normal clock’s hour format.
+    // The rotated PiTFT maps screen left/right to decreasing raw ABS_Y.
+    // These endpoints were measured at the display edges.
+    constexpr float touchLeft = 3586.f, touchRight = 456.f;
+    int touchY = 0, tapY = 0;
+    bool haveTouchY = false, haveTapY = false;
     Gesture gesture([&](Gesture::Event event) {
       if (event == Gesture::Event::DoubleTap) {
         h24 = !h24;
       }
       if (event == Gesture::Event::Tap) {
-        builder.tap();
+        if (haveTapY) {
+          float physicalX = 319.f * (touchLeft - tapY) / (touchLeft - touchRight);
+          builder.goTo((physicalX - 10.f) * 160.f / 300.f);
+        }
       }
     });
     bool first = true;
@@ -164,7 +172,15 @@ int main(int argc, char** argv) {
       if (touch >= 0) {
         input_event e{};
         while (read(touch, &e, sizeof e) == sizeof e) {
+          if (e.type == EV_ABS && e.code == ABS_Y) {
+            touchY = e.value;
+            haveTouchY = true;
+          }
           if (e.type == EV_KEY && e.code == BTN_TOUCH && (e.value == 0 || e.value == 1)) {
+            if (e.value == 0) {
+              tapY = touchY;
+              haveTapY = haveTouchY;
+            }
             gesture.edge(e.value == 1, monotonicMs());
           }
         }
