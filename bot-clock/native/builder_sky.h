@@ -40,13 +40,13 @@ class BuilderSky {
     float x = 10.f + 140.f * phase;
     float y = 27.f - 18.f * std::sin(phase * 3.14159265f);
     if (night) {
-      // Fixed positions avoid distracting random jumps; staggered brightness
-      // changes make the stars twinkle without needing per-star storage. The
-      // sky extends across the date.
+      // Irregular fixed positions form loose clusters and gaps without random
+      // jumps; staggered brightness makes them twinkle without per-star state.
+      // The sky extends across the date.
       static constexpr int stars[][2] = {
-          {7, 8}, {20, 35}, {29, 18}, {38, 53}, {47, 5}, {55, 42},
-          {64, 25}, {72, 55}, {81, 4}, {89, 38}, {98, 19}, {106, 50},
-          {115, 7}, {123, 32}, {132, 56}, {140, 16}, {150, 43}, {157, 27}};
+          {5, 9}, {12, 33}, {18, 14}, {21, 48}, {36, 6}, {42, 38},
+          {46, 52}, {57, 21}, {65, 8}, {70, 43}, {91, 12}, {96, 28},
+          {101, 49}, {116, 5}, {121, 39}, {137, 19}, {144, 53}, {155, 30}};
       for (int i = 0; i < 18; ++i) {
         f.pixel(stars[i][0], stars[i][1], (int(elapsed_ * 2 + i) % 5 == 0) ? rgb565(150, 160, 185) : rgb565(75, 85, 120));
       }
@@ -54,15 +54,7 @@ class BuilderSky {
       disk(f, x, y, 3, rgb565(210, 215, 225));
     } else {
       disk(f, x, y, 3, rgb565(255, 200, 100));
-      // One slowly drifting cloud crosses the upper sky over the date, as
-      // in the original clear-weather scene.
-      // Wrap only after the cloud has passed the edge, allowing it to enter
-      // and leave smoothly rather than jumping across the visible area.
-      float cx         = std::fmod(elapsed_ * 1.5f + 25.f, 190.f) - 15.f;
-      const auto cloud = rgb565(90, 100, 130);
-      disk(f, cx, 16, 3, cloud);
-      disk(f, cx + 4, 14, 4, cloud);
-      disk(f, cx + 9, 16, 3, cloud);
+      drawCloud(f);
     }
     for (int i = 0; i < 2; ++i) {
       updateBird(f, birds_[i], i, dt, slots, workerX, working, night);
@@ -83,8 +75,41 @@ class BuilderSky {
   float elapsed_ = 0;
   int testMode_  = 0;
 
+  // Four 16-by-9 cloud masks. '#' is an opaque cloud pixel and '.' is
+  // transparent, leaving the already drawn sky/date untouched. The rows run
+  // top to bottom; each frame keeps the same rounded body while moving a few
+  // edge pixels right. The last frame leads naturally into frame 0 one pixel
+  // to the right. These are silhouettes, not separate cloud positions.
+  static void drawCloud(Frame& f, float elapsed) {
+    static constexpr const char* sprites[4][9] = {
+        {".......#........", ".....#####......", "....#######.....", "..##########....", ".#############..", "################", ".##############.", "..############..", ".......#........"},
+        {".......##.......", ".....#####......", "....########....", "..###########...", ".#############..", "################", ".##############.", "..############..", ".......##......."},
+        {"........#.......", "......#####.....", ".....#######....", "...##########...", "..############..", "################", "..#############.", "...###########..", "........#......."},
+        {"........##......", "......#####.....", ".....########...", "...###########..", "..#############.", "################", "..##############", "...############.", "........##......"}};
+    // The original cloud centre travels at 1.5 logical pixels per second.
+    // Floor (rather than truncation) also gives a positive fractional phase
+    // while the cloud is entering from the negative side of the screen.
+    // Its left edge is three pixels before that centre. The 190-pixel cycle
+    // leaves the entire sprite offscreen at both ends before wrapping.
+    const float centre = std::fmod(elapsed * 1.5f + 25.f, 190.f) - 15.f;
+    const float whole = std::floor(centre);
+    const int phase = static_cast<int>((centre - whole) * 4.f);
+    const int left = static_cast<int>(whole) - 3;
+    const auto colour = rgb565(90, 100, 130);
+    // Advance through the masks during each pixel of travel. This small
+    // outline change suggests continuous movement on an integer-pixel display;
+    // Frame::pixel clips the sprite as it enters and leaves the display.
+    for (int y = 0; y < 9; ++y) {
+      for (int x = 0; x < 16; ++x) {
+        if (sprites[phase][y][x] == '#') f.pixel(left + x, 10 + y, colour);
+      }
+    }
+  }
+
+  void drawCloud(Frame& f) const { drawCloud(f, elapsed_); }
+
   // Rasterise a small filled circle with clipped Frame pixels. This keeps
-  // the tiny celestial bodies, cloud and birds independent of display hardware.
+  // the tiny celestial bodies and birds independent of display hardware.
   static void disk(Frame& f, float x, float y, int r, uint16_t c) {
     for (int dy = -r; dy <= r; ++dy) {
       for (int dx = -r; dx <= r; ++dx) {

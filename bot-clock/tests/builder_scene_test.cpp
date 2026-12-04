@@ -43,6 +43,20 @@ int main() {
     upperCloud |= daytime.pixels()[y * 160 + x] != 0;
   }
   assert(upperStars && upperCloud);
+  // The cloud changes its outline before travelling a whole pixel, and the
+  // offscreen wrap does not introduce a visible cloud at either screen edge.
+  BuilderSky cloudAnimation;
+  Frame cloudStart(160, 128), cloudPhase(160, 128);
+  bool noPerches[28]{};
+  skyTime.tm_hour = 12;
+  cloudAnimation.draw(cloudStart, skyTime, 0, noPerches, 129, false, false);
+  cloudAnimation.draw(cloudPhase, skyTime, .2f, noPerches, 129, false, false);
+  assert(cloudStart.pixels() != cloudPhase.pixels());
+  BuilderSky wrappingCloud;
+  Frame beforeWrap(160, 128), afterWrap(160, 128);
+  wrappingCloud.draw(beforeWrap, skyTime, 109.99f, noPerches, 129, false, false);
+  wrappingCloud.draw(afterWrap, skyTime, .02f, noPerches, 129, false, false);
+  assert(beforeWrap.pixels() == afterWrap.pixels());
   assert(parseRuntimeMode("mode=sky-day\n").kind == RuntimeMode::SkyDay);
   assert(parseRuntimeMode("mode=sky-night\n").kind == RuntimeMode::SkyNight);
   assert(parseRuntimeMode("mode=birds\n").kind == RuntimeMode::Birds);
