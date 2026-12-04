@@ -293,9 +293,6 @@ class BuilderScene {
                  rgb565(static_cast<unsigned char>(6 + 16 * a / 255), static_cast<unsigned char>(10 - 4 * a / 255),
                         static_cast<unsigned char>(30 + 14 * a / 255)));
     }
-    // Paint ambient effects before the time, date, ladder and worker so
-    // their foreground pixels remain readable throughout an animation.
-    sky_.draw(f, time, dt, slots_, manX_, state_ != Idle || walkingToTap, forceSleep);
     // The horizontal ground line anchors both the character and the crate.
     line(f, 0, 108, 159, 108, rgb565(60, 70, 110));
     // Draw only bars currently in place; a carried bar is drawn with the figure.
@@ -314,6 +311,8 @@ class BuilderScene {
              b.y + std::sin(b.angle) * halfLength, red, 1);
       }
     }
+    // Paint effects over the date while keeping the ladder and worker in front.
+    sky_.draw(f, time, dt, slots_, manX_, state_ != Idle || walkingToTap, forceSleep);
     // The stored ladder stays at the left; while in use it extends up to the date.
     float lx  = ladderCarried_ ? manX_ : (ladderDeployed_ ? ladderX_ : 6.f);
     float top = ladderCarried_ ? 76.f : (ladderDeployed_ ? 20.f : 76.f);

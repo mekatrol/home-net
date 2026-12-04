@@ -15,10 +15,11 @@ $IdentityFile = (Resolve-Path -LiteralPath $IdentityFile).Path
 # temporary archive even when the transfer or build fails.
 $archive = Join-Path ([IO.Path]::GetTempPath()) ("botclock-update-" + [guid]::NewGuid().ToString() + ".tar")
 try {
-    & tar -C $PSScriptRoot -cf $archive CMakeLists.txt README.md MODE_TESTING.md PORTING.md update-clock.sh update-clock.ps1 native tests systemd
+    $files = @("CMakeLists.txt", "README.md", "MODE_TESTING.md", "update-clock.sh", "update-clock.ps1", "native", "tests", "systemd")
+    & tar -C $PSScriptRoot -cf $archive @files
     if ($LASTEXITCODE -ne 0) { throw "Could not create the project archive." }
     # Transfer and build first; the archive occupies SSH standard input.
-    $command = "mkdir -p '$RemoteDirectory' && tar -xf - -C '$RemoteDirectory' && cd '$RemoteDirectory' && cmake -S . -B build-botclock -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-botclock -j2 && ctest --test-dir build-botclock --output-on-failure"
+    $command = "mkdir -p '$RemoteDirectory' && tar -xf - -C '$RemoteDirectory' && cd '$RemoteDirectory' && cmake -S . -B build-botclock -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-botclock --clean-first -j2 && ctest --test-dir build-botclock --output-on-failure"
     $start = New-Object System.Diagnostics.ProcessStartInfo
     $start.FileName = 'ssh'
     $start.Arguments = '-i "' + $IdentityFile + '" -o IdentitiesOnly=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no ' + $TargetHost + ' "' + $command + '"'

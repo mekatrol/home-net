@@ -13,9 +13,10 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # Build an archive first so a local tar failure cannot be hidden by a pipeline.
 archive=$(mktemp "${TMPDIR:-/tmp}/botclock-update.XXXXXXXX")
 trap 'rm -f "$archive"' EXIT HUP INT TERM
-tar -C "$script_dir" -cf "$archive" CMakeLists.txt README.md MODE_TESTING.md PORTING.md update-clock.sh update-clock.ps1 native tests systemd
+set -- CMakeLists.txt README.md MODE_TESTING.md update-clock.sh update-clock.ps1 native tests systemd
+tar -C "$script_dir" -cf "$archive" "$@"
 # The archive occupies standard input, so build before opening a separate
 # interactive session for the service restart.
-ssh -i "$identity" -o IdentitiesOnly=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no "$host" "mkdir -p '$remote_dir' && tar -xf - -C '$remote_dir' && cd '$remote_dir' && cmake -S . -B build-botclock -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-botclock -j2 && ctest --test-dir build-botclock --output-on-failure" < "$archive"
+ssh -i "$identity" -o IdentitiesOnly=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no "$host" "mkdir -p '$remote_dir' && tar -xf - -C '$remote_dir' && cd '$remote_dir' && cmake -S . -B build-botclock -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-botclock --clean-first -j2 && ctest --test-dir build-botclock --output-on-failure" < "$archive"
 ssh -t -i "$identity" -o IdentitiesOnly=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no "$host" "sudo systemctl restart botclock.service && systemctl is-active --quiet botclock.service"
 echo "BotClock updated and service is active."

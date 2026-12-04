@@ -4,7 +4,6 @@ BotClock is a work-in-progress native Linux clock. Its provisional Builder
 scene has a worker who carries digit bars, sleeps, and waves, with a local-time
 animated sky and birds. Weather, additional
 animations, faces, settings, alarms and the web interface are not yet complete.
-See [PORTING.md](PORTING.md) for current limitations.
 
 ## Hardware
 
@@ -161,7 +160,9 @@ load the new executable. Mode-file changes do not require a restart.
 
 Once the service is installed, run an update from this directory on your
 computer. The scripts copy the project files to the clock, build and run the
-tests there, then restart `botclock.service` and check that it is active. A
+tests there, then restart `botclock.service` and check that it is active. The
+build starts clean so preserved archive timestamps cannot leave an old executable
+in place. A
 failed copy, build or test stops the update before the restart. Existing remote
 files that are no longer in the project are not deleted. The scripts use separate SSH connections for the build and service restart,
 and default to the private key `~/.ssh/botclock_codex`. SSH key

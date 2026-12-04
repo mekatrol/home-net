@@ -4,6 +4,18 @@
 #include <cmath>
 using namespace botclock;
 
+// Ignore pixels covered by independently animated sky effects when comparing dates.
+static bool datePixelsMatch(uint16_t a, uint16_t b) {
+  const auto red = rgb565(255, 40, 40);
+  auto sky = [](uint16_t c) {
+    return c == rgb565(90, 100, 130) || c == rgb565(255, 200, 100) ||
+           c == rgb565(225, 230, 240) || c == rgb565(75, 85, 120) ||
+           c == rgb565(150, 160, 185) || c == rgb565(210, 215, 225) ||
+           c == rgb565(13, 8, 38);
+  };
+  return sky(a) || sky(b) || (a == red) == (b == red);
+}
+
 int main() {
   auto dateMode = parseRuntimeMode("mode=date\ndate=12-04\n");
   assert(dateMode.kind == RuntimeMode::Date && dateMode.month == 12 && dateMode.day == 4);
@@ -65,7 +77,7 @@ int main() {
   assert(std::fabs(scene.workerX() - 10) < .01f);
   // A day change must use the ladder at the left, and eventually produce the
   // same date strokes as a scene started directly on the new date. The sky
-  // behind them may differ because its animations run independently.
+  // over them may differ because its animations run independently.
   Frame animated(160, 128), expected(160, 128);
   BuilderScene dateScene, freshScene;
   tm date{};
@@ -73,6 +85,13 @@ int main() {
   date.tm_mday = 4;
   date.tm_mon  = 11;
   dateScene.render(animated, date, 0);
+  // The noon sun covers the upper right stroke of the 4.
+  assert(animated.pixels()[12 * 160 + 56] == rgb565(255, 200, 100));
+  // After drifting across the 4, the cloud covers its middle stroke.
+  BuilderScene cloudScene;
+  Frame cloudFrame(160, 128);
+  cloudScene.render(cloudFrame, date, 20.f);
+  assert(cloudFrame.pixels()[15 * 160 + 47] == rgb565(90, 100, 130));
   // The D has a full left stem and angled right corners distinct from zero.
   const auto red = rgb565(255, 40, 40);
   assert(animated.pixels()[3 * 160 + 74] == red);
@@ -91,7 +110,7 @@ int main() {
   freshScene.render(expected, date, 0);
   for (int y = 0; y < 30; ++y) {
     for (int x = 25; x < 115; ++x) {
-      assert((animated.pixels()[y * 160 + x] == red) == (expected.pixels()[y * 160 + x] == red));
+      assert(datePixelsMatch(animated.pixels()[y * 160 + x], expected.pixels()[y * 160 + x]));
     }
   }
   // Once the test date is complete, restoring the real date animates again.
@@ -106,7 +125,7 @@ int main() {
   restored.render(expected, date, 0);
   for (int y = 0; y < 30; ++y) {
     for (int x = 25; x < 115; ++x) {
-      assert((animated.pixels()[y * 160 + x] == red) == (expected.pixels()[y * 160 + x] == red));
+      assert(datePixelsMatch(animated.pixels()[y * 160 + x], expected.pixels()[y * 160 + x]));
     }
   }
   // Interrupt date work after the ladder is deployed. Time must catch up
@@ -138,7 +157,7 @@ int main() {
     }
     for (int y = 0; y < 30; ++y) {
       for (int x = 25; x < 115; ++x) {
-        if ((animated.pixels()[y * 160 + x] == red) != (expected.pixels()[y * 160 + x] == red)) {
+        if (!datePixelsMatch(animated.pixels()[y * 160 + x], expected.pixels()[y * 160 + x])) {
           dateMatches = false;
         }
       }
@@ -150,7 +169,7 @@ int main() {
   assert(timeFinishedBeforeDate);
   for (int y = 0; y < 30; ++y) {
     for (int x = 25; x < 115; ++x) {
-      assert((animated.pixels()[y * 160 + x] == red) == (expected.pixels()[y * 160 + x] == red));
+      assert(datePixelsMatch(animated.pixels()[y * 160 + x], expected.pixels()[y * 160 + x]));
     }
   }
   scene.goTo(80);

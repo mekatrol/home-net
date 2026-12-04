@@ -5,7 +5,7 @@
 #include <ctime>
 
 namespace botclock {
-// Ambient life stays behind the clock and date, and never changes their state.
+// Ambient life overlays the clock and date, and never changes their state.
 class BuilderSky {
  public:
   // Overrides affect the sky alone; the displayed clock and date remain live.
@@ -34,7 +34,7 @@ class BuilderSky {
     // Until location services exist, use the Builder's sleep hours as a local
     // day/night approximation rather than claiming astronomical accuracy.
     float phase = night ? ((hours >= 23.f || hours < 7.f) ? std::fmod(hours + 1.f, 24.f) / 8.f : .5f) : (hours - 7.f) / 16.f;
-    // Move the sun or moon across a shallow arc in the upper sky, behind
+    // Move the sun or moon across a shallow arc in the upper sky, over
     // the date and between the screen edges.
     // A forced sleep outside nighttime uses the middle of the moon arc.
     float x = 10.f + 140.f * phase;
@@ -42,7 +42,7 @@ class BuilderSky {
     if (night) {
       // Fixed positions avoid distracting random jumps; staggered brightness
       // changes make the stars twinkle without needing per-star storage. The
-      // sky extends behind the date, which is painted later in the scene.
+      // sky extends across the date.
       for (int i = 0; i < 18; ++i) {
         int sx = (i * 47 + 13) % 160, sy = 2 + (i * 17) % 57;
         f.pixel(sx, sy, (int(elapsed_ * 2 + i) % 5 == 0) ? rgb565(150, 160, 185) : rgb565(75, 85, 120));
@@ -53,7 +53,7 @@ class BuilderSky {
       disk(f, x + 2, y - 1, 3, rgb565(13, 8, 38));
     } else {
       disk(f, x, y, 3, rgb565(255, 200, 100));
-      // One slowly drifting cloud crosses the upper sky behind the date, as
+      // One slowly drifting cloud crosses the upper sky over the date, as
       // in the original clear-weather scene.
       // Wrap only after the cloud has passed the edge, allowing it to enter
       // and leave smoothly rather than jumping across the visible area.
@@ -94,7 +94,7 @@ class BuilderSky {
     }
   }
 
-  // Advance one bird and draw it behind the foreground. Birds are decorative:
+  // Advance and draw one bird. Birds are decorative:
   // they inspect the worker and bars but never change the builder scheduler.
   void updateBird(Frame& f, Bird& b, int index, float dt, const bool* slots, float workerX, bool working, bool night) {
     dt = dt > 0 ? dt : 0;
@@ -117,7 +117,7 @@ class BuilderSky {
       }
     }
     // The scene offsets time bars down by 16 pixels. Place the bird just
-    // above that bar so the later foreground draw keeps the bar visible.
+    // above that bar so it appears to perch on the bar.
     float targetX           = builderSlot(b.digit, 0).x;
     constexpr float targetY = builderTop + 16.f - 4.f;
     // Abandon a removed perch, leave for night, or flee nearby construction.
