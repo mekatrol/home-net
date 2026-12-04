@@ -1,0 +1,114 @@
+#pragma once
+#include "builder_geometry.h"
+#include "graphics.h"
+#include <algorithm>
+#include <cmath>
+#include <ctime>
+namespace botclock {
+// Initial Builder face; the action scheduler is provisional.
+class BuilderScene {
+ public:
+  void tap() { wave_ = 1.6f; }
+  void render(Frame& f, const tm& time, float dt, bool forceSleep = false) {
+    const int hour = time.tm_hour, minute = time.tm_min;
+    const int digits[] = {hour/10,hour%10,minute/10,minute%10};
+    bool wanted[28];
+    for (int d=0; d<4; ++d) for (int s=0; s<7; ++s)
+      wanted[d*7+s] = (builderMasks[digits[d]] >> s) & 1;
+    if (!initialised_) { for (int i=0; i<28; ++i) slots_[i]=wanted[i]; initialised_=true; }
+    clock_ += dt;
+    wave_ = std::max(0.f, wave_ - dt);
+    if (state_ == Idle) {
+      source_ = destination_ = -1;
+      for (int i=0; i<28; ++i) if (slots_[i] && !wanted[i]) { source_=i; break; }
+      for (int i=0; i<28; ++i) if (!slots_[i] && wanted[i]) { destination_=i; break; }
+      if (source_ >= 0) { target_ = builderSlot(source_/7,source_%7); state_=WalkToSource; }
+      else if (destination_ >= 0) { target_={145,79,0}; state_=WalkToCrate; }
+    }
+    auto walk = [&](float x) {
+      float step=dt*28.f, delta=x-manX_;
+      if (std::fabs(delta)<=step) { manX_=x; return true; }
+      face_=delta>0?1:-1; manX_ += face_*step; return false;
+    };
+    if (state_==WalkToSource && walk(target_.x)) { slots_[source_]=false; carried_=true; state_=WalkWithBar; }
+    if (state_==WalkToCrate && walk(129)) { carried_=true; state_=WalkWithBar; }
+    if (state_==WalkWithBar) {
+      destination_=-1;
+      for (int i=0; i<28; ++i) if (!slots_[i] && wanted[i]) { destination_=i; break; }
+      target_ = destination_>=0 ? builderSlot(destination_/7,destination_%7) : BuilderBar{145,79,0};
+      if (walk(destination_>=0 ? target_.x : 129)) {
+        if (destination_>=0) slots_[destination_]=true;
+        carried_=false; state_=Idle;
+      }
+    }
+    const auto white=rgb565(236,236,242), cyan=rgb565(0,220,255), dark=rgb565(8,12,26), orange=rgb565(255,122,40);
+    for (int y=0; y<128; ++y) {
+      int a=y*255/127;
+      f.fillRect(0,y,160,1,rgb565(static_cast<unsigned char>(6+16*a/255),static_cast<unsigned char>(10-4*a/255),static_cast<unsigned char>(30+14*a/255)));
+    }
+    line(f,0,108,159,108,rgb565(60,70,110));
+    for(int i=0;i<28;++i) if(slots_[i]) {
+      BuilderBar b=builderSlot(i/7,i%7); bar(f,b.x,b.y+16,b.angle,cyan);
+    }
+    circle(f,66,75,1,cyan); circle(f,66,88,1,cyan);
+    // Crate occupies x=134..156 on the same ground line.
+    f.fillRect(134,95,22,13,rgb565(80,53,32));
+    line(f,134,95,155,95,orange); line(f,134,107,155,107,orange);
+    line(f,135,96,135,106,orange); line(f,154,96,154,106,orange);
+    // The source uses 23:00 through 06:59 for the Builder's sleep period.
+    // This is a provisional lying pose; sleep particles and transitions remain unfinished.
+    if (state_ == Idle && (forceSleep || time.tm_hour >= 23 || time.tm_hour < 7) && wave_ <= 0) {
+      float breath = std::sin(clock_ * 1.25f) * .45f;
+      BuilderPoint hip{manX_+3.5f,105.2f}, neck{manX_-4.5f,104.7f-breath};
+      outlined(f,hip,neck,dark,white);
+      outlined(f,hip,{manX_+7,102},dark,white);
+      outlined(f,{manX_+7,102},{manX_+10.5f,106.4f},dark,white);
+      outlined(f,neck,{manX_-9,106.8f},dark,white);
+      circle(f,manX_-8,104.4f,5,dark); circle(f,manX_-8,104.4f,3,white);
+      return;
+    }
+    float step=state_==Idle?0:std::sin(clock_*9.f)*3.2f;
+    BuilderPoint hip{manX_,97}, neck{manX_+face_,87}, head{manX_+face_*1.5f,82};
+    for(int i=0;i<2;++i) {
+      BuilderPoint knee, foot; float phase=i ? -step : step;
+      builderIK(hip,{manX_+phase,108-std::max(0.f,phase)*.5f},6.5f,6.f,float(face_),knee,foot);
+      outlined(f,hip,knee,dark,white); outlined(f,knee,foot,dark,white);
+    }
+    outlined(f,hip,neck,dark,white);
+    BuilderPoint shoulder{neck.x,neck.y+1};
+    for(int i=0;i<2;++i) {
+      BuilderPoint elbow, hand;
+      BuilderPoint end{manX_+face_*(carried_?5.f:(i?3.f:-2.f)), carried_?91.f:97.f};
+      if (!carried_ && wave_ > 0 && i == 1) end = {shoulder.x + 6.5f + std::sin(clock_*14)*1.6f, shoulder.y - 5.5f};
+      builderIK(shoulder,end,5.f,5.f,0,elbow,hand);
+      outlined(f,shoulder,elbow,dark,white); outlined(f,elbow,hand,dark,white);
+    }
+    if(carried_) bar(f,manX_+face_*5,92,0,cyan);
+    circle(f,head.x,head.y,5,dark); circle(f,head.x,head.y,3,white);
+    line(f,head.x-3,head.y-3,head.x+3,head.y-3,cyan);
+    line(f,head.x-4,head.y-1,head.x+4,head.y-1,cyan);
+    f.pixel(int(head.x+face_),int(head.y),dark);
+    line(f,neck.x,neck.y,neck.x-face_*4,neck.y+3,orange);
+  }
+ private:
+  enum State { Idle, WalkToSource, WalkToCrate, WalkWithBar } state_=Idle;
+  bool initialised_=false, slots_[28]{}, carried_=false;
+  int source_=-1,destination_=-1,face_=1; float manX_=129,clock_=0,wave_=0;
+  BuilderBar target_{};
+  static void circle(Frame& f,float x,float y,int r,uint16_t c) {
+    for(int dy=-r;dy<=r;++dy) for(int dx=-r;dx<=r;++dx)
+      if(dx*dx+dy*dy<=r*r) f.pixel(int(std::round(x))+dx,int(std::round(y))+dy,c);
+  }
+  static void line(Frame& f,float ax,float ay,float bx,float by,uint16_t c,int radius=0) {
+    int steps=std::max(1,int(std::ceil(std::max(std::fabs(bx-ax),std::fabs(by-ay)))));
+    for(int i=0;i<=steps;++i) { float q=float(i)/steps; circle(f,ax+(bx-ax)*q,ay+(by-ay)*q,radius,c); }
+  }
+  static void outlined(Frame& f,BuilderPoint a,BuilderPoint b,uint16_t outline,uint16_t ink) {
+    line(f,a.x,a.y,b.x,b.y,outline,2); line(f,a.x,a.y,b.x,b.y,ink,0);
+  }
+  static void bar(Frame& f,float x,float y,float angle,uint16_t color) {
+    float dx=std::cos(angle)*6,dy=std::sin(angle)*6;
+    line(f,x-dx,y-dy,x+dx,y+dy,color,2);
+  }
+};
+}

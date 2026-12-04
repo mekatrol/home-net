@@ -1,0 +1,17 @@
+[Unit]
+Description=BotClock framebuffer clock
+After=local-fs.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+Environment=HOME=/home/pi
+WorkingDirectory=/home/pi/projects/botclock
+ExecStart=/home/pi/projects/botclock/build-botclock/botclock --framebuffer /dev/fb1
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target

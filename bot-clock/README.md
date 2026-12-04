@@ -1,0 +1,152 @@
+# BotClock
+
+BotClock is a work-in-progress native Linux clock. Its provisional Builder
+scene has a worker who carries digit bars, sleeps, and waves. Weather, additional
+animations, faces, settings, alarms and the web interface are not yet complete.
+See [PORTING.md](PORTING.md) for current limitations.
+
+## Hardware
+
+The current installation was built on a Raspberry Pi Model B+ Rev 1.2 (ARMv6,
+512 MB RAM), running 32-bit Raspberry Pi OS Lite. Its display uses `fb_ili9340`
+at 320 × 240 and an STMPE610 resistive touchscreen. The board was configured
+using the `pitft28-resistive` overlay; this is not proof that a different board
+with similar markings uses the same wiring. Verify its controller and pinout
+against its documentation before enabling the overlay. Device numbers can
+change between boots.
+
+## Install the operating system
+
+1. Use [Raspberry Pi Imager](https://www.raspberrypi.com/software/) to write
+   Raspberry Pi OS Lite (32-bit). Select a device and OS compatible with the
+   actual Pi. Enable SSH, set the hostname, username and password, and choose
+   `Australia/Sydney` in Imager's OS customisation. The instructions below
+   assume the username is `pi`.
+2. Connect the display with the Pi powered off, connect Ethernet, power on,
+   and connect using `ssh pi@<pi-hostname>` (or use the Pi's IP address).
+3. Install the build and diagnostic tools:
+
+   ```sh
+   sudo apt update
+   sudo apt full-upgrade -y
+   sudo apt install -y build-essential cmake git pkg-config fbset evtest
+   sudo timedatectl set-timezone Australia/Sydney
+   ```
+
+   Check free space with `df -h /`. The tested system was ARMv6; avoid
+   ARMv7-only compiler flags. No desktop environment is required.
+
+## Configure and verify the display
+
+First inspect the overlay documentation installed on the Pi:
+
+```sh
+dtoverlay -h pitft28-resistive
+```
+
+Only continue with this overlay if the actual hardware is compatible and the
+installed documentation supports the parameters. The Pi's overlay help and
+`/boot/firmware/overlays/README` (or `/boot/overlays/README`) are authoritative
+for its installed firmware; see also the [Raspberry Pi overlay reference](https://github.com/raspberrypi/firmware/blob/master/boot/overlays/README).
+
+Find the active boot configuration, make a backup, and edit it:
+
+```sh
+if [ -f /boot/firmware/config.txt ]; then
+  BOOT_CONFIG=/boot/firmware/config.txt
+else
+  BOOT_CONFIG=/boot/config.txt
+fi
+sudo cp -a "$BOOT_CONFIG" "$BOOT_CONFIG.botclock-backup"
+sudo nano "$BOOT_CONFIG"
+```
+
+Inspect existing SPI and display settings before adding a second overlay. On
+the tested installation, the following under an `[all]` section worked:
+
+```ini
+[all]
+dtparam=spi=on
+dtoverlay=pitft28-resistive,rotate=90,speed=16000000,fps=30
+```
+
+Save and reboot with `sudo reboot`. If needed, restore the backup using the
+appropriate path, for example:
+
+```sh
+sudo cp -a /boot/firmware/config.txt.botclock-backup /boot/firmware/config.txt
+sudo reboot
+```
+
+After reconnecting, identify the TFT rather than assuming its number:
+
+```sh
+cat /proc/fb
+for f in /sys/class/graphics/fb*; do
+  echo "=== $f ==="
+  cat "$f/name" "$f/virtual_size"
+done
+fbset -fb /dev/fb1 -i  # substitute the TFT device you identified
+dmesg | grep -Ei 'stmpe|touch|pitft|ili934|spi|fb'
+```
+
+The tested framebuffer is `/dev/fb1`, `fb_ili9340`, 320 × 240, RGB565. The
+native backend currently accepts RGB565 only and checks the framebuffer format
+before writing. Do not point it at an HDMI framebuffer unintentionally.
+
+Check touch using `cat /proc/bus/input/devices` and `sudo evtest`. If STMPE610
+is detected in `dmesg` but `stmpe-ts` is absent, try `sudo modprobe stmpe_ts`.
+If this makes touch work, load it at boot:
+
+```sh
+echo stmpe_ts | sudo tee /etc/modules-load.d/botclock-touch.conf
+```
+
+Touch is optional; the clock runs without it. Display and touch drivers must
+not compete with a separate userspace SPI driver.
+
+## Build and run
+
+Copy this directory to `~/projects/botclock` on the Pi, preserving its directory
+structure, or clone the repository and copy this subdirectory there. The fixed
+paths in the supplied service assume that location and the `pi` account.
+
+```sh
+cd ~/projects/botclock
+cmake -S . -B build-botclock -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-botclock -j2
+ctest --test-dir build-botclock --output-on-failure
+./build-botclock/botclock --framebuffer /dev/fb1
+```
+
+Replace `/dev/fb1` with the positively identified TFT device. `pi` needs access
+to the framebuffer (`video` group) and, for touch, the input device (`input`
+group). The program defaults to Australia/Sydney unless `TZ` is set; Linux
+system time and operating-system time synchronisation are used. Ctrl+C stops a
+foreground instance. A colour diagnostic is available as
+`./build-botclock/botclock-display-test /dev/fb1`.
+
+Runtime animation modes and a displayed-time override can be changed without
+restarting; see [MODE_TESTING.md](MODE_TESTING.md). These modes do not change
+the system clock and do not implement unimplemented animations.
+
+## Start on boot
+
+Review [systemd/botclock.service](systemd/botclock.service). It assumes the
+`pi` user, `/home/pi/projects/botclock`, and `/dev/fb1`; change these if your
+installation differs. The program runs as `pi`, not root. The service retries
+after failure, which allows time for the framebuffer to appear during boot.
+
+```sh
+cd ~/projects/botclock
+sudo install -m 644 systemd/botclock.service /etc/systemd/system/botclock.service
+sudo systemctl daemon-reload
+pkill -x botclock || true  # stop a manually started copy
+sudo systemctl enable --now botclock.service
+systemctl status botclock.service --no-pager
+journalctl -u botclock.service -n 30 --no-pager
+```
+
+Disable automatic startup with `sudo systemctl disable --now botclock.service`.
+After rebuilding the program, use `sudo systemctl restart botclock.service` to
+load the new executable. Mode-file changes do not require a restart.
