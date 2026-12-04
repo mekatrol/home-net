@@ -24,6 +24,13 @@ int main() {
   skyTime.tm_hour = 2;
   sky.draw(nighttime, skyTime, 0, perches, 129, false, false);
   assert(nighttime.pixels() != later.pixels());
+  // The upper screen is part of the sky rather than a reserved date strip.
+  bool upperStars = false, upperCloud = false;
+  for (int y = 0; y < 30; ++y) for (int x = 0; x < 160; ++x) {
+    upperStars |= nighttime.pixels()[y * 160 + x] != 0;
+    upperCloud |= daytime.pixels()[y * 160 + x] != 0;
+  }
+  assert(upperStars && upperCloud);
   assert(parseRuntimeMode("mode=sky-day\n").kind == RuntimeMode::SkyDay);
   assert(parseRuntimeMode("mode=sky-night\n").kind == RuntimeMode::SkyNight);
   assert(parseRuntimeMode("mode=birds\n").kind == RuntimeMode::Birds);
@@ -57,7 +64,8 @@ int main() {
   }
   assert(std::fabs(scene.workerX() - 10) < .01f);
   // A day change must use the ladder at the left, and eventually produce the
-  // same date pixels as a scene started directly on the new date.
+  // same date strokes as a scene started directly on the new date. The sky
+  // behind them may differ because its animations run independently.
   Frame animated(160, 128), expected(160, 128);
   BuilderScene dateScene, freshScene;
   tm date{};
@@ -83,7 +91,7 @@ int main() {
   freshScene.render(expected, date, 0);
   for (int y = 0; y < 30; ++y) {
     for (int x = 25; x < 115; ++x) {
-      assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+      assert((animated.pixels()[y * 160 + x] == red) == (expected.pixels()[y * 160 + x] == red));
     }
   }
   // Once the test date is complete, restoring the real date animates again.
@@ -98,7 +106,7 @@ int main() {
   restored.render(expected, date, 0);
   for (int y = 0; y < 30; ++y) {
     for (int x = 25; x < 115; ++x) {
-      assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+      assert((animated.pixels()[y * 160 + x] == red) == (expected.pixels()[y * 160 + x] == red));
     }
   }
   // Interrupt date work after the ladder is deployed. Time must catch up
@@ -142,7 +150,7 @@ int main() {
   assert(timeFinishedBeforeDate);
   for (int y = 0; y < 30; ++y) {
     for (int x = 25; x < 115; ++x) {
-      assert(animated.pixels()[y * 160 + x] == expected.pixels()[y * 160 + x]);
+      assert((animated.pixels()[y * 160 + x] == red) == (expected.pixels()[y * 160 + x] == red));
     }
   }
   scene.goTo(80);

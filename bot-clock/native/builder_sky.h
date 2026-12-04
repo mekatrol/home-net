@@ -34,15 +34,17 @@ class BuilderSky {
     // Until location services exist, use the Builder's sleep hours as a local
     // day/night approximation rather than claiming astronomical accuracy.
     float phase = night ? ((hours >= 23.f || hours < 7.f) ? std::fmod(hours + 1.f, 24.f) / 8.f : .5f) : (hours - 7.f) / 16.f;
-    // Move the sun or moon across a shallow arc between the screen edges.
+    // Move the sun or moon across a shallow arc in the upper sky, behind
+    // the date and between the screen edges.
     // A forced sleep outside nighttime uses the middle of the moon arc.
     float x = 10.f + 140.f * phase;
-    float y = 56.f - 17.f * std::sin(phase * 3.14159265f);
+    float y = 27.f - 18.f * std::sin(phase * 3.14159265f);
     if (night) {
       // Fixed positions avoid distracting random jumps; staggered brightness
-      // changes make the stars twinkle without needing per-star storage.
+      // changes make the stars twinkle without needing per-star storage. The
+      // sky extends behind the date, which is painted later in the scene.
       for (int i = 0; i < 18; ++i) {
-        int sx = (i * 47 + 13) % 160, sy = 32 + (i * 17) % 27;
+        int sx = (i * 47 + 13) % 160, sy = 2 + (i * 17) % 57;
         f.pixel(sx, sy, (int(elapsed_ * 2 + i) % 5 == 0) ? rgb565(150, 160, 185) : rgb565(75, 85, 120));
       }
       // Overlap two small disks to suggest a crescent. Moon phase is not
@@ -51,14 +53,15 @@ class BuilderSky {
       disk(f, x + 2, y - 1, 3, rgb565(13, 8, 38));
     } else {
       disk(f, x, y, 3, rgb565(255, 200, 100));
-      // One slowly drifting cloud, as in the original clear-weather scene.
+      // One slowly drifting cloud crosses the upper sky behind the date, as
+      // in the original clear-weather scene.
       // Wrap only after the cloud has passed the edge, allowing it to enter
       // and leave smoothly rather than jumping across the visible area.
       float cx         = std::fmod(elapsed_ * 1.5f + 25.f, 190.f) - 15.f;
       const auto cloud = rgb565(90, 100, 130);
-      disk(f, cx, 48, 3, cloud);
-      disk(f, cx + 4, 46, 4, cloud);
-      disk(f, cx + 9, 48, 3, cloud);
+      disk(f, cx, 16, 3, cloud);
+      disk(f, cx + 4, 14, 4, cloud);
+      disk(f, cx + 9, 16, 3, cloud);
     }
     for (int i = 0; i < 2; ++i) {
       updateBird(f, birds_[i], i, dt, slots, workerX, working, night);
@@ -106,7 +109,8 @@ class BuilderSky {
           b.digit = d;
           b.state = 1;
           b.x     = index ? 166.f : -6.f;
-          b.y     = 38;
+          // Enter high in the sky, then descend towards the selected bar.
+          b.y     = index ? 10.f : 6.f;
           b.timer = 0;
           break;
         }
@@ -144,7 +148,7 @@ class BuilderSky {
     } else if (b.state == 3) {
       b.x += b.direction * 65.f * dt;
       b.y -= 15.f * dt;
-      if (b.x < -8 || b.x > 168 || b.y < 32) {
+      if (b.x < -8 || b.x > 168 || b.y < -8) {
         b.state = 0;
         b.timer = -10.f;
       }
