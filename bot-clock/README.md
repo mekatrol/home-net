@@ -150,3 +150,20 @@ journalctl -u botclock.service -n 30 --no-pager
 Disable automatic startup with `sudo systemctl disable --now botclock.service`.
 After rebuilding the program, use `sudo systemctl restart botclock.service` to
 load the new executable. Mode-file changes do not require a restart.
+
+If the clock does not appear after a reboot, check the service and display:
+
+```sh
+systemctl status botclock.service --no-pager
+journalctl -u botclock.service -b -n 80 --no-pager
+cat /proc/fb
+```
+
+If systemd reports that `botclock.service` could not be found, install and
+enable it using the commands above. Installing the service requires sudo; a
+manual launch alone does not enable startup after reboot. Confirm that the
+framebuffer listed in `/proc/fb` matches the device in the service file.
+
+For the existing `bot-clock.lan` installation, the SSH key may have a
+non-default name. If it is not configured in your SSH client, specify it
+explicitly, for example `ssh -i ~/.ssh/botclock_codex pi@bot-clock.lan`.
