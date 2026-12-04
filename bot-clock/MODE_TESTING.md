@@ -1,80 +1,120 @@
 # Live BotClock mode control
 
-## Overview
+## Available modes
+
+| Mode | Purpose |
+| --- | --- |
+| `default` | Normal operation, equivalent to having no mode override. |
+| `sleep` | Force the worker's sleep pose after pending digit work. |
+| `wave` | Trigger a single wave. |
+| `time` | Override the displayed hour and minute. |
+| `date` | Run a one-time date change test. |
+| `sky-day` | Show the daytime sky. |
+| `sky-night` | Show the night sky. |
+| `birds` | Show the daytime sky and start the birds immediately. |
+
+## Using the mode file
 
 The clock checks `~/.config/botclock/mode.conf` for content changes twice a
-second. The file affects the clock application only; it never changes the Pi's
-system time. Changes do not require a restart. Missing, invalid, unknown or
-incomplete files select normal behaviour. To avoid a temporary default while
-editing, write a temporary file in the same directory and rename it into place.
+second. Changes do not require a restart and never change the Pi's system time.
+For a different file, pass `--mode-file /path/to/file` when starting BotClock.
+
+Create the directory first:
 
 ```sh
-# Create bot config directory and set default mode
 mkdir -p ~/.config/botclock
+```
+
+The examples write a temporary file in the same directory and rename it into
+place, preventing a partial write from temporarily selecting default behaviour.
+Blank lines and whole-line comments beginning with `#` are allowed. Missing,
+invalid, unknown or incomplete files select default behaviour. Unknown or
+repeated keys are invalid. Only the provisional Builder behaviours currently
+implemented can be selected; this file does not provide unimplemented weather
+or animations.
+
+## default
+
+`default` selects normal operation, just as if no mode override were set. The
+clock uses local system time and its ordinary sky and animations. Removing the
+mode file also selects default operation.
+
+```sh
 printf 'mode=default\n' > ~/.config/botclock/mode.tmp
 mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
 ```
 
-For a different file, pass `--mode-file /path/to/file` when starting BotClock.
-Only the provisional Builder behaviours currently implemented can be selected;
-this file does not provide unimplemented weather or animations.
+## sleep
 
-## Sleep
+`sleep` forces the provisional sleep pose once outstanding digit work finishes.
 
 ```sh
 printf 'mode=sleep\n' > ~/.config/botclock/mode.tmp
 mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
 ```
 
-`sleep` forces the provisional sleep pose once outstanding digit work finishes.
-`wave` triggers one provisional wave when the file content changes. Select a
-different mode before selecting `wave` again to retrigger it. To set the
-displayed hour and minute (seconds continue from the system clock):
+## wave
 
-## Time
+`wave` triggers one provisional wave when the file content changes. Select a
+different mode before selecting `wave` again to retrigger it.
+
+```sh
+printf 'mode=wave\n' > ~/.config/botclock/mode.tmp
+mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
+```
+
+## time
+
+`time` overrides the displayed hour and minute using a 24-hour `HH:MM` value;
+seconds continue from the system clock. Changing the value lets the worker
+rebuild the digits.
 
 ```sh
 printf 'mode=time\ntime=12:34\n' > ~/.config/botclock/mode.tmp
 mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
 ```
 
-Changing that time again lets the worker rebuild the digits. To test the date,
-set a month and day in `MM-DD` format (February 29 is accepted):
+## date
 
-## Date
+`date` tests a month and day in `MM-DD` format (February 29 is accepted). The
+worker rebuilds the requested date, puts the ladder away, then rebuilds the
+actual local date. Time remains driven by the system clock throughout. Change
+the file contents to run another date test.
 
 ```sh
 printf 'mode=date\ndate=12-04\n' > ~/.config/botclock/mode.tmp
 mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
 ```
 
-The worker rebuilds the requested date, puts the ladder away, then rebuilds the
-actual local date. The time remains driven by the system clock throughout.
-Change the file contents to run another date test.
+## sky-day
 
-## Effects
-
-To test the sky and birds without changing the displayed time or date, use one
-of these values in `mode.conf`:
-
-- `mode=sky-day` shows the daytime sun and drifting cloud.
-- `mode=sky-night` shows the moon and stars.
-- `mode=birds` shows the daytime sky and starts both birds immediately. They
-  seek available top digit bars and fly away if the worker approaches. If no
-  top bar is available they wait until one appears.
-
-For example:
+`sky-day` shows the daytime sun and drifting cloud without changing the time or
+date. It does not force the worker awake.
 
 ```sh
-printf 'mode=birds\n' > ~/.config/botclock/mode.tmp
+printf 'mode=sky-day\n' > ~/.config/botclock/mode.tmp
 mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
 ```
 
-Select another mode and then `birds` again to restart the bird test. Sky test
-modes do not force the worker awake or change the time and date animations.
-To return to real time and ordinary behaviour immediately:
+## sky-night
+
+`sky-night` shows the moon and stars without changing the time or date. It does
+not force the worker awake.
 
 ```sh
-printf 'mode=default\n' > ~/.config/botclock/mode.tmp
+printf 'mode=sky-night\n' > ~/.config/botclock/mode.tmp
+mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
+```
+
+## birds
+
+`birds` shows the daytime sky and starts both birds immediately without changing
+the time or date. They seek available top digit bars and fly away if the worker
+approaches. If no top bar is available, they wait until one appears. This mode
+does not force the worker awake. Select another mode and then `birds` again to
+restart the test.
+
+```sh
+printf 'mode=birds\n' > ~/.config/botclock/mode.tmp
 mv ~/.config/botclock/mode.tmp ~/.config/botclock/mode.conf
 ```

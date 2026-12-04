@@ -43,14 +43,15 @@ class BuilderSky {
       // Fixed positions avoid distracting random jumps; staggered brightness
       // changes make the stars twinkle without needing per-star storage. The
       // sky extends across the date.
+      static constexpr int stars[][2] = {
+          {7, 8}, {20, 35}, {29, 18}, {38, 53}, {47, 5}, {55, 42},
+          {64, 25}, {72, 55}, {81, 4}, {89, 38}, {98, 19}, {106, 50},
+          {115, 7}, {123, 32}, {132, 56}, {140, 16}, {150, 43}, {157, 27}};
       for (int i = 0; i < 18; ++i) {
-        int sx = (i * 47 + 13) % 160, sy = 2 + (i * 17) % 57;
-        f.pixel(sx, sy, (int(elapsed_ * 2 + i) % 5 == 0) ? rgb565(150, 160, 185) : rgb565(75, 85, 120));
+        f.pixel(stars[i][0], stars[i][1], (int(elapsed_ * 2 + i) % 5 == 0) ? rgb565(150, 160, 185) : rgb565(75, 85, 120));
       }
-      // Overlap two small disks to suggest a crescent. Moon phase is not
-      // calculated yet, so this is decorative rather than astronomical.
+      // A full disk remains visible against the sky and any date strokes.
       disk(f, x, y, 3, rgb565(210, 215, 225));
-      disk(f, x + 2, y - 1, 3, rgb565(13, 8, 38));
     } else {
       disk(f, x, y, 3, rgb565(255, 200, 100));
       // One slowly drifting cloud crosses the upper sky over the date, as
