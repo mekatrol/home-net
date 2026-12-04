@@ -79,20 +79,34 @@ class BuilderScene {
     if (state_ == DateSelect) {
       dateIndex_ = -1;
       if (ladderDeployed_ && ladderCharacter_ >= 0) {
-        for (int i = ladderCharacter_ * 12; i < (ladderCharacter_ + 1) * 12; ++i) {
-          if (dateSlots_[i] != dateWanted[i]) { dateIndex_ = i; break; }
+        const int start = ladderCharacter_ * 12;
+        // Reuse a removed stroke within this character before visiting the crate.
+        for (int i = start; i < start + 12; ++i)
+          if (carried_ && !dateSlots_[i] && dateWanted[i]) { dateIndex_ = i; break; }
+        if (!carried_) {
+          for (int i = start; i < start + 12; ++i)
+            if (dateSlots_[i] && !dateWanted[i]) { dateIndex_ = i; break; }
+          if (dateIndex_ < 0)
+            for (int i = start; i < start + 12; ++i)
+              if (dateSlots_[i] != dateWanted[i]) { dateIndex_ = i; break; }
         }
       }
-      if (dateIndex_ < 0) {
+      if (dateIndex_ < 0 && !carried_) {
         for (int i = 0; i < 60; ++i) {
-          if (dateSlots_[i] != dateWanted[i]) { dateIndex_ = i; break; }
+          if (dateSlots_[i] != dateWanted[i]) {
+            const int start = (i / 12) * 12;
+            dateIndex_ = i;
+            for (int j = start; j < start + 12; ++j)
+              if (dateSlots_[j] && !dateWanted[j]) { dateIndex_ = j; break; }
+            break;
+          }
         }
       }
       if (dateIndex_ < 0) {
-        state_ = ladderDeployed_ ? DateCollectForStorage : Idle;
+        state_ = carried_ ? DateReturnCrate : (ladderDeployed_ ? DateCollectForStorage : Idle);
       } else {
         dateAdding_ = dateWanted[dateIndex_];
-        if (dateAdding_) state_ = DateToCrate;
+        if (dateAdding_ && !carried_) state_ = DateToCrate;
         else if (ladderDeployed_ && ladderCharacter_ == dateIndex_ / 12) state_ = DateToPosition;
         else state_ = DateToLadder;
       }
@@ -197,7 +211,7 @@ class BuilderScene {
     }
     if (state_ == DateDescend) {
       climb_ = std::max(0.f, climb_ - dt * .45f);
-      if (climb_ <= 0) state_ = carried_ ? DateReturnCrate : DateSelect;
+      if (climb_ <= 0) state_ = timePending && carried_ ? DateReturnCrate : DateSelect;
     }
     if (state_ == DateReturnCrate && walk(129)) { carried_ = false; state_ = DateSelect; }
     if (state_ == DateCollectForStorage && walk(ladderX_)) {
