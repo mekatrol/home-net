@@ -14,8 +14,14 @@ class BuilderScene {
   void tap() { wave_ = 1.6f; }
 
   // Remember the requested position until another tap replaces it.
-  void goTo(float x) { tapX_ = std::clamp(x, 0.f, 159.f); hasTapX_ = true; tap(); }
+  void goTo(float x) {
+    tapX_    = std::clamp(x, 0.f, 159.f);
+    hasTapX_ = true;
+    tap();
+  }
+
   float workerX() const { return manX_; }
+
   // True after the requested date is in place and date equipment is stored.
   bool dateWorkComplete() const { return dateWorkComplete_; }
 
@@ -35,20 +41,24 @@ class BuilderScene {
     // Date characters use small individually movable strokes. The day occupies
     // two cells, with the tens cell blank for single-digit days.
     static const char* months[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
-    const int day = std::clamp(time.tm_mday, 1, 31);
-    const char* month = months[std::clamp(time.tm_mon, 0, 11)];
-    const char chars[] = {day >= 10 ? char('0' + day / 10) : ' ', char('0' + day % 10), month[0], month[1], month[2]};
+    const int day               = std::clamp(time.tm_mday, 1, 31);
+    const char* month           = months[std::clamp(time.tm_mon, 0, 11)];
+    const char chars[]          = {day >= 10 ? char('0' + day / 10) : ' ', char('0' + day % 10), month[0], month[1], month[2]};
     bool dateWanted[60]{};
     for (int c = 0; c < 5; ++c) {
       unsigned mask = dateMask(chars[c]);
-      for (int segment = 0; segment < 12; ++segment) dateWanted[c * 12 + segment] = (mask >> segment) & 1;
+      for (int segment = 0; segment < 12; ++segment) {
+        dateWanted[c * 12 + segment] = (mask >> segment) & 1;
+      }
     }
     // Start with a complete clock instead of animating every bar at startup.
     if (!initialised_) {
       for (int i = 0; i < 28; ++i) {
         slots_[i] = wanted[i];
       }
-      for (int i = 0; i < 60; ++i) dateSlots_[i] = dateWanted[i];
+      for (int i = 0; i < 60; ++i) {
+        dateSlots_[i] = dateWanted[i];
+      }
       initialised_ = true;
     }
     // Advance animation timers before choosing the next piece of work.
@@ -57,22 +67,31 @@ class BuilderScene {
     // Prefer reusing an unwanted bar; fetch one from the crate only when no
     // existing bar can be removed. A missing destination returns it there.
     bool timePending = false;
-    for (int i = 0; i < 28; ++i) timePending |= slots_[i] != wanted[i];
+    for (int i = 0; i < 28; ++i) {
+      timePending |= slots_[i] != wanted[i];
+    }
     // Put down date equipment and descend before switching to time work.
     // A deployed ladder can stay wherever it is until date work resumes.
     if (timePending && state_ >= DateSelect) {
-      if (state_ == DateClimb) state_ = DateDescend;
+      if (state_ == DateClimb) {
+        state_ = DateDescend;
+      }
       if (state_ != DateDescend) {
         if (ladderCarried_) {
-          ladderCarried_ = false; ladderDeployed_ = true;
-          ladderX_ = manX_; ladderCharacter_ = -1;
+          ladderCarried_   = false;
+          ladderDeployed_  = true;
+          ladderX_         = manX_;
+          ladderCharacter_ = -1;
         }
         state_ = carried_ ? DateReturnCrate : Idle;
       }
     }
     if (state_ == Idle && !timePending) {
       for (int i = 0; i < 60; ++i) {
-        if (dateSlots_[i] != dateWanted[i]) { state_ = DateSelect; break; }
+        if (dateSlots_[i] != dateWanted[i]) {
+          state_ = DateSelect;
+          break;
+        }
       }
     }
     // Finish one character before moving the ladder to another character.
@@ -81,23 +100,40 @@ class BuilderScene {
       if (ladderDeployed_ && ladderCharacter_ >= 0) {
         const int start = ladderCharacter_ * 12;
         // Reuse a removed stroke within this character before visiting the crate.
-        for (int i = start; i < start + 12; ++i)
-          if (carried_ && !dateSlots_[i] && dateWanted[i]) { dateIndex_ = i; break; }
+        for (int i = start; i < start + 12; ++i) {
+          if (carried_ && !dateSlots_[i] && dateWanted[i]) {
+            dateIndex_ = i;
+            break;
+          }
+        }
         if (!carried_) {
-          for (int i = start; i < start + 12; ++i)
-            if (dateSlots_[i] && !dateWanted[i]) { dateIndex_ = i; break; }
-          if (dateIndex_ < 0)
-            for (int i = start; i < start + 12; ++i)
-              if (dateSlots_[i] != dateWanted[i]) { dateIndex_ = i; break; }
+          for (int i = start; i < start + 12; ++i) {
+            if (dateSlots_[i] && !dateWanted[i]) {
+              dateIndex_ = i;
+              break;
+            }
+          }
+          if (dateIndex_ < 0) {
+            for (int i = start; i < start + 12; ++i) {
+              if (dateSlots_[i] != dateWanted[i]) {
+                dateIndex_ = i;
+                break;
+              }
+            }
+          }
         }
       }
       if (dateIndex_ < 0 && !carried_) {
         for (int i = 0; i < 60; ++i) {
           if (dateSlots_[i] != dateWanted[i]) {
             const int start = (i / 12) * 12;
-            dateIndex_ = i;
-            for (int j = start; j < start + 12; ++j)
-              if (dateSlots_[j] && !dateWanted[j]) { dateIndex_ = j; break; }
+            dateIndex_      = i;
+            for (int j = start; j < start + 12; ++j) {
+              if (dateSlots_[j] && !dateWanted[j]) {
+                dateIndex_ = j;
+                break;
+              }
+            }
             break;
           }
         }
@@ -106,9 +142,13 @@ class BuilderScene {
         state_ = carried_ ? DateReturnCrate : (ladderDeployed_ ? DateCollectForStorage : Idle);
       } else {
         dateAdding_ = dateWanted[dateIndex_];
-        if (dateAdding_ && !carried_) state_ = DateToCrate;
-        else if (ladderDeployed_ && ladderCharacter_ == dateIndex_ / 12) state_ = DateToPosition;
-        else state_ = DateToLadder;
+        if (dateAdding_ && !carried_) {
+          state_ = DateToCrate;
+        } else if (ladderDeployed_ && ladderCharacter_ == dateIndex_ / 12) {
+          state_ = DateToPosition;
+        } else {
+          state_ = DateToLadder;
+        }
       }
     }
     if (state_ == Idle) {
@@ -185,15 +225,19 @@ class BuilderScene {
     // to the shared crate. It moves only when a different character needs work.
     if (state_ == DateToCrate && walk(129)) {
       carried_ = true;
-      state_ = ladderDeployed_ && ladderCharacter_ == dateIndex_ / 12 ? DateToPosition : DateToLadder;
+      state_   = ladderDeployed_ && ladderCharacter_ == dateIndex_ / 12 ? DateToPosition : DateToLadder;
     }
     if (state_ == DateToLadder && walk(ladderDeployed_ ? ladderX_ : 6.f)) {
-      ladderDeployed_ = false; ladderCarried_ = true; state_ = DateToPosition;
+      ladderDeployed_ = false;
+      ladderCarried_  = true;
+      state_          = DateToPosition;
     }
     if (state_ == DateToPosition && walk(ladderCarried_ ? dateBar((dateIndex_ / 12) * 12).x : ladderX_)) {
       if (ladderCarried_) {
-        ladderCarried_ = false; ladderDeployed_ = true;
-        ladderX_ = manX_; ladderCharacter_ = dateIndex_ / 12;
+        ladderCarried_   = false;
+        ladderDeployed_  = true;
+        ladderX_         = manX_;
+        ladderCharacter_ = dateIndex_ / 12;
       }
       state_ = DateClimb;
     }
@@ -202,26 +246,39 @@ class BuilderScene {
       if (climb_ >= 1) {
         // Recheck the requested date in case the system clock changed en route.
         if (dateAdding_ && dateWanted[dateIndex_] && !dateSlots_[dateIndex_]) {
-          dateSlots_[dateIndex_] = true; carried_ = false;
+          dateSlots_[dateIndex_] = true;
+          carried_               = false;
         } else if (!dateAdding_ && !dateWanted[dateIndex_] && dateSlots_[dateIndex_]) {
-          dateSlots_[dateIndex_] = false; carried_ = true;
+          dateSlots_[dateIndex_] = false;
+          carried_               = true;
         }
         state_ = DateDescend;
       }
     }
     if (state_ == DateDescend) {
       climb_ = std::max(0.f, climb_ - dt * .45f);
-      if (climb_ <= 0) state_ = timePending && carried_ ? DateReturnCrate : DateSelect;
+      if (climb_ <= 0) {
+        state_ = timePending && carried_ ? DateReturnCrate : DateSelect;
+      }
     }
-    if (state_ == DateReturnCrate && walk(129)) { carried_ = false; state_ = DateSelect; }
+    if (state_ == DateReturnCrate && walk(129)) {
+      carried_ = false;
+      state_   = DateSelect;
+    }
     if (state_ == DateCollectForStorage && walk(ladderX_)) {
-      ladderDeployed_ = false; ladderCarried_ = true; state_ = DateReturnLadder;
+      ladderDeployed_ = false;
+      ladderCarried_  = true;
+      state_          = DateReturnLadder;
     }
     if (state_ == DateReturnLadder && walk(6)) {
-      ladderCarried_ = false; ladderCharacter_ = -1; state_ = DateSelect;
+      ladderCarried_   = false;
+      ladderCharacter_ = -1;
+      state_           = DateSelect;
     }
     dateWorkComplete_ = state_ == Idle && !ladderDeployed_ && !ladderCarried_;
-    for (int i = 0; i < 60; ++i) dateWorkComplete_ &= dateSlots_[i] == dateWanted[i];
+    for (int i = 0; i < 60; ++i) {
+      dateWorkComplete_ &= dateSlots_[i] == dateWanted[i];
+    }
 
     // Establish the palette and repaint the whole logical scene each frame.
     // RGB565 matches the display format; the row gradient adds depth.
@@ -244,18 +301,20 @@ class BuilderScene {
     const auto red = rgb565(255, 40, 40);
     for (int i = 0; i < 60; ++i) {
       if (dateSlots_[i]) {
-        BuilderBar b = dateBar(i);
+        BuilderBar b           = dateBar(i);
         const float halfLength = b.angle == 0 ? 4.f : 3.f;
-        line(f, b.x - std::cos(b.angle) * halfLength, b.y - std::sin(b.angle) * halfLength,
-             b.x + std::cos(b.angle) * halfLength, b.y + std::sin(b.angle) * halfLength, red, 1);
+        line(f, b.x - std::cos(b.angle) * halfLength, b.y - std::sin(b.angle) * halfLength, b.x + std::cos(b.angle) * halfLength,
+             b.y + std::sin(b.angle) * halfLength, red, 1);
       }
     }
     // The stored ladder stays at the left; while in use it extends up to the date.
-    float lx = ladderCarried_ ? manX_ : (ladderDeployed_ ? ladderX_ : 6.f);
+    float lx  = ladderCarried_ ? manX_ : (ladderDeployed_ ? ladderX_ : 6.f);
     float top = ladderCarried_ ? 76.f : (ladderDeployed_ ? 20.f : 76.f);
     line(f, lx - 3, 107, lx - 3, top, orange);
     line(f, lx + 3, 107, lx + 3, top, orange);
-    for (float y = 103; y > top; y -= 7) line(f, lx - 3, y, lx + 3, y, orange);
+    for (float y = 103; y > top; y -= 7) {
+      line(f, lx - 3, y, lx + 3, y, orange);
+    }
     // Two fixed dots separate hours from minutes.
     circle(f, 66, 75, 1, cyan);
     circle(f, 66, 88, 1, cyan);
@@ -311,9 +370,11 @@ class BuilderScene {
     }
     // Layer the carried bar and face details over the body so they remain visible.
     if (carried_) {
-      if (dateIndex_ >= 0 && state_ >= DateToCrate)
+      if (state_ >= DateSelect) {
         line(f, manX_ + face_ * 5 - 2, 92 - rise, manX_ + face_ * 5 + 2, 92 - rise, red);
-      else bar(f, manX_ + face_ * 5, 92 - rise, 0, cyan);
+      } else {
+        bar(f, manX_ + face_ * 5, 92 - rise, 0, cyan);
+      }
     }
     // The dark outline, light face, cyan helmet and orange scarf distinguish
     // the tiny character from the bright bars and the dark background.
@@ -328,7 +389,21 @@ class BuilderScene {
  private:
   // State records the current stage of moving one bar. Source and destination
   // use -1 when absent; slots_ records what is actually visible, not desired.
-  enum State { Idle, WalkToSource, WalkToCrate, WalkWithBar, DateSelect, DateToCrate, DateToLadder, DateToPosition, DateClimb, DateDescend, DateCollectForStorage, DateReturnLadder, DateReturnCrate } state_ = Idle;
+  enum State {
+    Idle,
+    WalkToSource,
+    WalkToCrate,
+    WalkWithBar,
+    DateSelect,
+    DateToCrate,
+    DateToLadder,
+    DateToPosition,
+    DateClimb,
+    DateDescend,
+    DateCollectForStorage,
+    DateReturnLadder,
+    DateReturnCrate
+  } state_ = Idle;
 
   bool dateSlots_[60]{}, dateAdding_ = false, ladderCarried_ = false, ladderDeployed_ = false;
   bool dateWorkComplete_ = false;
@@ -338,37 +413,101 @@ class BuilderScene {
   // Twelve strokes: the seven-segment frame and diagonals for letter shapes.
   static unsigned dateMask(char c) {
     switch (c) {
-      case '0': return 0x3f; case '1': return 0x06; case '2': return 0x5b;
-      case '3': return 0x4f; case '4': return 0x66; case '5': return 0x6d;
-      case '6': return 0x7d; case '7': return 0x07; case '8': return 0x7f; case '9': return 0x6f;
-      case 'A': return 0x77; case 'B': return 0x7c; case 'C': return 0x39; case 'D': return 0x3f | 0xc00;
-      case 'E': return 0x79; case 'F': return 0x71; case 'G': return 0x3d | 0x40;
-      case 'J': return 0x1e; case 'L': return 0x38; case 'M': return 0x36 | 0x180;
-      case 'N': return 0x36 | 0x80; case 'O': return 0x3f; case 'P': return 0x73;
-      case 'R': return 0x73 | 0x200; case 'S': return 0x6d; case 'T': return 0x78;
-      case 'U': return 0x3e; case 'V': return 0x3e; case 'Y': return 0x6e;
-      default: return 0;
+      case '0':
+        return 0x3f;
+      case '1':
+        return 0x06;
+      case '2':
+        return 0x5b;
+      case '3':
+        return 0x4f;
+      case '4':
+        return 0x66;
+      case '5':
+        return 0x6d;
+      case '6':
+        return 0x7d;
+      case '7':
+        return 0x07;
+      case '8':
+        return 0x7f;
+      case '9':
+        return 0x6f;
+      case 'A':
+        return 0x77;
+      case 'B':
+        return 0x7c;
+      case 'C':
+        return 0x39;
+      case 'D':
+        return 0x3f | 0xc00;
+      case 'E':
+        return 0x79;
+      case 'F':
+        return 0x71;
+      case 'G':
+        return 0x3d | 0x40;
+      case 'J':
+        return 0x1e;
+      case 'L':
+        return 0x38;
+      case 'M':
+        return 0x36 | 0x180;
+      case 'N':
+        return 0x36 | 0x80;
+      case 'O':
+        return 0x3f;
+      case 'P':
+        return 0x73;
+      case 'R':
+        return 0x73 | 0x200;
+      case 'S':
+        return 0x6d;
+      case 'T':
+        return 0x78;
+      case 'U':
+        return 0x3e;
+      case 'V':
+        return 0x3e;
+      case 'Y':
+        return 0x6e;
+      default:
+        return 0;
     }
   }
+
   static BuilderBar dateBar(int index) {
     static const int x[] = {28, 44, 68, 84, 100};
     int cell = index / 12, segment = index % 12;
     constexpr float v = 1.57079632679f, diag = .78539816339f;
     switch (segment) {
-      case 0: return {float(x[cell] + 6), 3, 0};
-      case 1: return {float(x[cell] + 12), 9, v};
-      case 2: return {float(x[cell] + 12), 21, v};
-      case 3: return {float(x[cell] + 6), 27, 0};
-      case 4: return {float(x[cell]), 21, v};
-      case 5: return {float(x[cell]), 9, v};
-      case 6: return {float(x[cell] + 6), 15, 0};
-      case 7: return {float(x[cell] + 3), 9, diag};
-      case 8: return {float(x[cell] + 9), 9, -diag};
-      case 9: return {float(x[cell] + 9), 21, diag};
-      case 10: return {float(x[cell] + 10), 5, diag};
-      default: return {float(x[cell] + 10), 25, -diag};
+      case 0:
+        return {float(x[cell] + 6), 3, 0};
+      case 1:
+        return {float(x[cell] + 12), 9, v};
+      case 2:
+        return {float(x[cell] + 12), 21, v};
+      case 3:
+        return {float(x[cell] + 6), 27, 0};
+      case 4:
+        return {float(x[cell]), 21, v};
+      case 5:
+        return {float(x[cell]), 9, v};
+      case 6:
+        return {float(x[cell] + 6), 15, 0};
+      case 7:
+        return {float(x[cell] + 3), 9, diag};
+      case 8:
+        return {float(x[cell] + 9), 9, -diag};
+      case 9:
+        return {float(x[cell] + 9), 21, diag};
+      case 10:
+        return {float(x[cell] + 10), 5, diag};
+      default:
+        return {float(x[cell] + 10), 25, -diag};
     }
   }
+
   // Animation time and position persist between frames; face_ is +1 or -1.
   bool initialised_ = false, slots_[28]{}, carried_ = false;
   // Segment indices identify the bar to collect and its current destination;
@@ -377,7 +516,7 @@ class BuilderScene {
   // The initial position is next to the crate. clock_ drives periodic motion
   // and wave_ is the remaining time for the tap response, both in seconds.
   float manX_ = 129, clock_ = 0, wave_ = 0;
-  float tapX_ = 0;
+  float tapX_   = 0;
   bool hasTapX_ = false;
   // The target stores a bar location while the character walks toward it.
   BuilderBar target_{};

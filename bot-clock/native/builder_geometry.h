@@ -17,11 +17,11 @@ struct BuilderBar {
 
 // The Builder clock uses a 160 by 128 logical canvas. These positions anchor
 // the four digits above its ground line; each digit has seven possible bars.
-constexpr int builderGround            = 92;
+constexpr int builderGround = 92;
 // The top is 45 pixels above the baseline, leaving room for seven segments.
-constexpr int builderTop               = builderGround - 45;
+constexpr int builderTop = builderGround - 45;
 // Left edges of the four digit cells, with a wider gap for the colon.
-constexpr int builderDigitX[]          = {4, 34, 73, 103};
+constexpr int builderDigitX[] = {4, 34, 73, 103};
 // Each bit selects a segment in builderSlot order. Entries 0–9 represent
 // digits; the final entry represents the centre bar on its own.
 constexpr unsigned char builderMasks[] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x40};

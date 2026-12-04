@@ -32,8 +32,8 @@ void Gesture::edge(bool down, uint64_t ms) {
   } else if (duration >= 450) {
     taps_ = 0;
     handler_(duration >= 1100 ? Event::Back : Event::Next);
-  // Three taps can be reported immediately; one or two must wait to see
-  // whether another tap follows within the multi-tap window.
+    // Three taps can be reported immediately; one or two must wait to see
+    // whether another tap follows within the multi-tap window.
   } else if (++taps_ >= 3) {
     taps_ = 0;
     handler_(Event::TripleTap);

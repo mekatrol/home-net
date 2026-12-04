@@ -47,7 +47,7 @@ inline RuntimeMode parseRuntimeMode(const std::string& text) {
       time     = value;
       haveTime = true;
     } else if (key == "date" && !haveDate) {
-      date = value;
+      date     = value;
       haveDate = true;
     } else {
       return {};
@@ -68,17 +68,20 @@ inline RuntimeMode parseRuntimeMode(const std::string& text) {
     return {RuntimeMode::Wave, 0, 0};
   }
   if (mode == "date" && haveDate && !haveTime) {
-    if (date.size() != 5 || date[2] != '-' || date[0] < '0' || date[0] > '9' ||
-        date[1] < '0' || date[1] > '9' || date[3] < '0' || date[3] > '9' ||
-        date[4] < '0' || date[4] > '9') return {};
-    int month = (date[0] - '0') * 10 + date[1] - '0';
-    int day = (date[3] - '0') * 10 + date[4] - '0';
+    if (date.size() != 5 || date[2] != '-' || date[0] < '0' || date[0] > '9' || date[1] < '0' || date[1] > '9' || date[3] < '0' ||
+        date[3] > '9' || date[4] < '0' || date[4] > '9') {
+      return {};
+    }
+    int month            = (date[0] - '0') * 10 + date[1] - '0';
+    int day              = (date[3] - '0') * 10 + date[4] - '0';
     constexpr int days[] = {31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    if (month < 1 || month > 12 || day < 1 || day > days[month - 1]) return {};
+    if (month < 1 || month > 12 || day < 1 || day > days[month - 1]) {
+      return {};
+    }
     return {RuntimeMode::Date, 0, 0, month, day};
   }
-  if (haveDate || mode != "time" || !haveTime || time.size() != 5 || time[2] != ':' || time[0] < '0' || time[0] > '9' || time[1] < '0' ||
-      time[1] > '9' || time[3] < '0' || time[3] > '9' || time[4] < '0' || time[4] > '9') {
+  if (haveDate || mode != "time" || !haveTime || time.size() != 5 || time[2] != ':' || time[0] < '0' || time[0] > '9' ||
+      time[1] < '0' || time[1] > '9' || time[3] < '0' || time[3] > '9' || time[4] < '0' || time[4] > '9') {
     return {};
   }
   // The syntax check above guarantees digits before converting their values.

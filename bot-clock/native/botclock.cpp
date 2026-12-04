@@ -164,8 +164,8 @@ int main(int argc, char** argv) {
     constexpr unsigned char map[] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
     constexpr int segments[7][4]  = {{6, 0, 14, 6},  {20, 6, 6, 16}, {20, 28, 6, 16}, {6, 44, 14, 6},
                                      {0, 28, 6, 16}, {0, 6, 6, 16},  {6, 22, 14, 6}};
-    const uint16_t primary = rgb565(0, 220, 255);
-    auto last = std::chrono::steady_clock::now();
+    const uint16_t primary        = rgb565(0, 220, 255);
+    auto last                     = std::chrono::steady_clock::now();
     while (running) {
       // Drain available touch edges without blocking animation, then resolve
       // any tap sequence whose waiting period has expired.
@@ -173,12 +173,12 @@ int main(int argc, char** argv) {
         input_event e{};
         while (read(touch, &e, sizeof e) == sizeof e) {
           if (e.type == EV_ABS && e.code == ABS_Y) {
-            touchY = e.value;
+            touchY     = e.value;
             haveTouchY = true;
           }
           if (e.type == EV_KEY && e.code == BTN_TOUCH && (e.value == 0 || e.value == 1)) {
             if (e.value == 0) {
-              tapY = touchY;
+              tapY     = touchY;
               haveTapY = haveTouchY;
             }
             gesture.edge(e.value == 1, monotonicMs());
@@ -232,7 +232,7 @@ int main(int argc, char** argv) {
         t.tm_min  = mode.minute;
       }
       if (mode.kind == RuntimeMode::Date) {
-        t.tm_mon = mode.month - 1;
+        t.tm_mon  = mode.month - 1;
         t.tm_mday = mode.day;
       }
       // Use integer microseconds to retain subsecond precision after long uptimes.

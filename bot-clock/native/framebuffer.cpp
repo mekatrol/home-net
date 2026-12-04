@@ -42,7 +42,7 @@ Framebuffer::Framebuffer(const std::string& path) {
       throw std::system_error(errno, std::generic_category(), "mmap framebuffer");
     }
     memory_ = static_cast<unsigned char*>(p);
-  // Construction failed, so the destructor will not run; release the descriptor.
+    // Construction failed, so the destructor will not run; release the descriptor.
   } catch (...) {
     close(fd_);
     fd_ = -1;
