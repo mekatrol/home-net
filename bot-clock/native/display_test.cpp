@@ -8,6 +8,8 @@
 #include <cstring>
 #include <iostream>
 
+// Hardware diagnostic: fill a verified framebuffer with primary colours so
+// wiring, channel order and the visible display area can be checked by eye.
 int main(int argc, char** argv) {
   if (argc != 2) {
     std::cerr << "Usage: botclock-display-test /dev/fbN\nSpecify the verified TFT device.\n";
@@ -18,6 +20,8 @@ int main(int argc, char** argv) {
     std::cerr << "open: " << std::strerror(errno) << '\n';
     return 1;
   }
+  // Verify geometry, RGB565 channel layout and storage before writing any
+  // pixels; writing an incompatible framebuffer could corrupt the display.
   fb_fix_screeninfo fixed{};
   fb_var_screeninfo var{};
   if (ioctl(fd, FBIOGET_FSCREENINFO, &fixed) || ioctl(fd, FBIOGET_VSCREENINFO, &var)) {
@@ -33,14 +37,18 @@ int main(int argc, char** argv) {
     close(fd);
     return 1;
   }
+  // Map the device once and preserve its reported row stride when filling it.
   void* mapping = mmap(nullptr, fixed.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   if (mapping == MAP_FAILED) {
     std::cerr << "mmap: " << std::strerror(errno) << '\n';
     close(fd);
     return 1;
   }
+  // RGB565 red, green, blue, white and black are shown for two seconds each.
   const uint16_t colours[] = {0xf800, 0x07e0, 0x001f, 0xffff, 0x0000};
   const char* names[]      = {"red", "green", "blue", "white", "black"};
+  // Hold each full-screen colour long enough for a person to inspect it.
+  // Advancing by line_length accounts for padding at the end of a hardware row.
   for (int i = 0; i < 5; ++i) {
     std::cout << names[i] << std::endl;
     for (unsigned y = 0; y < var.yres; ++y) {
@@ -51,6 +59,7 @@ int main(int argc, char** argv) {
     }
     sleep(2);
   }
+  // Unmap before closing so both operating-system resources are released.
   munmap(mapping, fixed.smem_len);
   close(fd);
 }
