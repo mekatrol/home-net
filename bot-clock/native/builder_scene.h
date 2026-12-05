@@ -92,6 +92,11 @@ class BuilderScene {
       }
     }
     if (state_ == Idle && !timePending) {
+      // A time change may have interrupted the final trip to put the ladder
+      // away after all date strokes were already completed.
+      if (ladderDeployed_) {
+        state_ = DateSelect;
+      }
       for (int i = 0; i < 70; ++i) {
         if (dateSlots_[i] != dateWanted[i]) {
           state_ = DateSelect;

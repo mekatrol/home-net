@@ -181,11 +181,42 @@ int main() {
     }
   }
   assert(timeFinishedBeforeDate);
+  assert(interrupted.dateWorkComplete());
   for (int y = 0; y < 30; ++y) {
     for (int x = 25; x < 115; ++x) {
       assert(datePixelsMatch(animated.pixels()[y * 160 + x], expected.pixels()[y * 160 + x]));
     }
   }
+  // Interrupt the cleanup trip after the last date stroke has been placed.
+  // Once the clock catches up, the worker must still collect the ladder.
+  BuilderScene cleanup, cleanupTarget;
+  tm cleanupTime{};
+  cleanupTime.tm_hour = 12;
+  cleanupTime.tm_mday = 4;
+  cleanupTime.tm_mon = 11;
+  cleanup.render(animated, cleanupTime, 0);
+  cleanupTime.tm_mday = 5;
+  cleanupTarget.render(expected, cleanupTime, 0);
+  bool interruptedCleanup = false;
+  for (int i = 0; i < 10000; ++i) {
+    cleanup.render(animated, cleanupTime, .1f);
+    bool dateMatches = true;
+    for (int y = 0; y < 30; ++y) {
+      for (int x = 25; x < 115; ++x) {
+        dateMatches &= datePixelsMatch(animated.pixels()[y * 160 + x], expected.pixels()[y * 160 + x]);
+      }
+    }
+    if (dateMatches && !cleanup.dateWorkComplete()) {
+      interruptedCleanup = true;
+      break;
+    }
+  }
+  assert(interruptedCleanup);
+  cleanupTime.tm_min = 1;
+  for (int i = 0; i < 10000; ++i) {
+    cleanup.render(animated, cleanupTime, .1f);
+  }
+  assert(cleanup.dateWorkComplete());
   scene.goTo(80);
   for (int i = 0; i < 100; ++i) {
     scene.render(frame, time, .1f);
