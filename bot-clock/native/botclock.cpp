@@ -108,14 +108,17 @@ int main(int argc, char** argv) {
   // command-line options allow testing different devices and configurations.
   const char* device   = "/dev/fb1";
   std::string modePath = std::string(std::getenv("HOME") ? std::getenv("HOME") : ".") + "/.config/botclock/mode.conf";
+  std::string messagePath = std::string(std::getenv("HOME") ? std::getenv("HOME") : ".") + "/.config/botclock/message.txt";
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
     if (arg == "--framebuffer" && i + 1 < argc) {
       device = argv[++i];
     } else if (arg == "--mode-file" && i + 1 < argc) {
       modePath = argv[++i];
+    } else if (arg == "--message-file" && i + 1 < argc) {
+      messagePath = argv[++i];
     } else {
-      std::cerr << "Usage: botclock [--framebuffer /dev/fbN] [--mode-file path]\n";
+      std::cerr << "Usage: botclock [--framebuffer /dev/fbN] [--mode-file path] [--message-file path]\n";
       return 2;
     }
   }
@@ -134,7 +137,7 @@ int main(int argc, char** argv) {
     Frame logical(160, 128), output(320, 240), previous(320, 240);
     BuilderScene builder;
     RuntimeMode mode;
-    std::string lastModeText;
+    std::string lastModeText, message;
     bool haveModeText  = false;
     auto nextModeCheck = std::chrono::steady_clock::now();
     int touch          = openTouch();
@@ -191,6 +194,13 @@ int main(int argc, char** argv) {
       // beyond the parser limit so oversized files reliably fall back to default.
       if (start >= nextModeCheck) {
         nextModeCheck = start + std::chrono::milliseconds(500);
+        std::ifstream messageFile(messagePath);
+        message.clear();
+        if (messageFile) {
+          char c;
+          while (message.size() < 256 && messageFile.get(c) && c != '\n') message += c;
+        }
+        if (!message.empty() && message.back() == '\r') message.pop_back();
         std::ifstream config(modePath);
         std::string content;
         if (config) {
@@ -285,7 +295,7 @@ int main(int argc, char** argv) {
       circle(logical, 80, 37, 3, mix(primary, background(46), ca));
       circle(logical, 80, 55, 3, mix(primary, background(46), ca));
       // The Builder scene currently paints over the preceding clock artwork.
-      builder.render(logical, t, dt, mode.kind == RuntimeMode::Sleep);
+      builder.render(logical, t, dt, mode.kind == RuntimeMode::Sleep, message);
       // A date test is a one-shot operation. Keep the last file contents so
       // polling does not restart it until the user changes the file again.
       if (mode.kind == RuntimeMode::Date && builder.dateWorkComplete()) {
@@ -320,3 +330,5 @@ int main(int argc, char** argv) {
     return 1;
   }
 }
+
+

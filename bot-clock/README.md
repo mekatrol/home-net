@@ -207,3 +207,18 @@ framebuffer listed in `/proc/fb` matches the device in the service file.
 For the existing `bot-clock.lan` installation, the SSH key may have a
 non-default name. If it is not configured in your SSH client, specify it
 explicitly, for example `ssh -i ~/.ssh/botclock_codex pi@bot-clock.lan`.
+
+## Display a message
+
+Write a single line to `~/.config/botclock/message.txt`. The clock checks this
+file twice a second, independently of the mode file. For example:
+
+```sh
+mkdir -p ~/.config/botclock
+printf "%s\n" "Happy Birthday" > ~/.config/botclock/message.txt
+```
+
+Letters are displayed as uppercase 14-segment characters; digits, spaces,
+hyphens, apostrophes and commas are supported. Longer messages scroll, up to
+256 characters. Remove or empty the file to clear the message. Use
+`--message-file path` to choose a different file.

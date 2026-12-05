@@ -2,6 +2,7 @@
 #include "builder_geometry.h"
 #include "builder_sky.h"
 #include "graphics.h"
+#include "message.h"
 #include <initializer_list>
 #include <algorithm>
 #include <cmath>
@@ -32,7 +33,7 @@ class BuilderScene {
 
   // Advance the animation by dt seconds and draw it into the logical frame.
   // The supplied local time determines both the digits and the sleep pose.
-  void render(Frame& f, const tm& time, float dt, bool forceSleep = false) {
+  void render(Frame& f, const tm& time, float dt, bool forceSleep = false, const std::string& message = {}) {
     // Translate the desired time into individual segment occupancy. Keeping
     // this separate from slots_ lets the builder animate toward a new time.
     const int hour = time.tm_hour, minute = time.tm_min;
@@ -359,6 +360,7 @@ class BuilderScene {
              pass ? red : darkRed, 1);
       }
     }
+    drawMessage(f, message, clock_);
     // Paint effects over the date while keeping the ladder and worker in front.
     sky_.draw(f, time, dt, slots_, manX_, state_ != Idle || walkingToTap, forceSleep);
     // In storage the ladder is viewed edge-on, leaning against the screen edge.
@@ -597,3 +599,4 @@ class BuilderScene {
   }
 };
 }  // namespace botclock
+

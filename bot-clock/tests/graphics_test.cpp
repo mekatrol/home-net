@@ -1,4 +1,5 @@
 #include "graphics.h"
+#include "message.h"
 #include <cassert>
 #include <climits>
 using namespace botclock;
@@ -8,6 +9,10 @@ using namespace botclock;
 int main() {
   assert(rgb565(255, 0, 0) == 0xf800 && rgb565(0, 255, 0) == 0x07e0);
   assert(rgb565(0, 0, 255) == 0x001f && rgb565(255, 255, 255) == 0xffff);
+  assert(messageMask('H') && messageMask('y') == messageMask('Y'));
+  Frame messageFrame(160, 128), blankFrame(160, 128);
+  drawMessage(messageFrame, "Happy B'Day, 2026-1", 0);
+  assert(!dirtyRegions(messageFrame, blankFrame).empty());
   Frame a(4, 4), b(4, 4);
   assert(dirtyRegions(a, b).empty());
   // A rectangle crossing the left edge produces one two-row dirty region.
@@ -27,3 +32,4 @@ int main() {
   }
   assert(rejected);
 }
+
