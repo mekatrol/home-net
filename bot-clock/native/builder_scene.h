@@ -318,13 +318,18 @@ class BuilderScene {
     }
     // Paint effects over the date while keeping the ladder and worker in front.
     sky_.draw(f, time, dt, slots_, manX_, state_ != Idle || walkingToTap, forceSleep);
-    // The stored ladder stays at the left; while in use it extends up to the date.
-    float lx  = ladderCarried_ ? manX_ : (ladderDeployed_ ? ladderX_ : 6.f);
-    float top = ladderCarried_ ? 76.f : (ladderDeployed_ ? 20.f : 76.f);
-    line(f, lx - 3, 107, lx - 3, top, orange);
-    line(f, lx + 3, 107, lx + 3, top, orange);
-    for (float y = 103; y > top; y -= 7) {
-      line(f, lx - 3, y, lx + 3, y, orange);
+    // In storage the ladder is viewed edge-on, leaning against the screen edge.
+    // Keep its entire profile left of the first digit, including its bottom bar.
+    if (!ladderCarried_ && !ladderDeployed_) {
+      line(f, 0, 76, 3, 107, orange);
+    } else {
+      float lx  = ladderCarried_ ? manX_ : ladderX_;
+      float top = ladderCarried_ ? 76.f : 20.f;
+      line(f, lx - 3, 107, lx - 3, top, orange);
+      line(f, lx + 3, 107, lx + 3, top, orange);
+      for (float y = 103; y > top; y -= 7) {
+        line(f, lx - 3, y, lx + 3, y, orange);
+      }
     }
     // Two fixed dots separate hours from minutes.
     circle(f, 66, 75, 1, green);
