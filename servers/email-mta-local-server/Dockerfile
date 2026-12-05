@@ -1,4 +1,4 @@
-FROM ubuntu:latest
+FROM ubuntu:24.04
 
 # Set environment variables to avoid interactive prompts during installation
 ENV DEBIAN_FRONTEND=noninteractive
@@ -107,7 +107,7 @@ RUN useradd -m -s /bin/bash $SSH_USER_NAME && echo "$SSH_USER_NAME:$SSH_USER_PAS
 RUN usermod -aG sudo $SSH_USER_NAME
 
 # Create SSH run file directory
-RUN mkdir /var/run/sshd 
+RUN mkdir -p /var/run/sshd
 
 # Exclude core messages in docker cotnainer
 RUN sudo sed -i 's/system()/system(exclude-kmsg(yes))/g' /etc/syslog-ng/syslog-ng.conf

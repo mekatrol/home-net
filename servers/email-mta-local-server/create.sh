@@ -121,7 +121,7 @@ else
     echo "Network '$NETWORK_NAME' already exists."
 fi
 
-if ! docker image ls --format '{{.Tag}}' | grep -q "^$IMAGE_NAME$"; then
+if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
     echo "Image '$IMAGE_NAME' does not exist. Creating it..."
     docker build -t "$IMAGE_NAME" \
         --build-arg ADDITIONAL_MY_NETWORKS="$ADDITIONAL_MY_NETWORKS" \
@@ -138,7 +138,7 @@ if ! docker image ls --format '{{.Tag}}' | grep -q "^$IMAGE_NAME$"; then
         --build-arg MAIL_DOMAIN="$MAIL_DOMAIN" \
         --build-arg REQUIRE_STARTTLS="$REQUIRE_STARTTLS" \
         --build-arg TIMEZONE="$TIMEZONE" \
-        .
+        . || exit $?
 else
     echo "Image '$IMAGE_NAME' already exists."
 fi
