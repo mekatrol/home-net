@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 
 # e.g. to run this script:
 # DB_NAME="maildb" \
@@ -15,6 +16,7 @@
 # TIMEZONE="Australia/Sydney" \
 # ADDITIONAL_MY_NETWORKS="192.168.0.0/24" \
 # RELAY_HOST="192.168.10.1" \
+# INITIALIZE_MAIL_DB="yes" \
 # ./create.sh
 
 # Check required arguments
@@ -99,19 +101,41 @@ NETWORK_DRIVER="ipvlan"
 NETWORK_PARENT="enp1s0"
 
 # The network subnet
-NETWORK_SUBNET="172.16.3.0/24"
+NETWORK_SUBNET="10.2.2.0/24"
 
 # The network gateway
-NETWORK_GATEWAY="172.16.3.1"
+NETWORK_GATEWAY="10.2.2.1"
 
 # Static IP address for the mail server host
-CONTAINER_IP_ADDR="172.16.3.210"
+CONTAINER_IP_ADDR="${CONTAINER_IP_ADDR:-10.2.2.211}"
 
 # Mail server host name
 CONTAINER_HOST_NAME="$HOSTNAME"
 
 # The lets encrypt volume
 LETS_ENCRYPT_VOLUME="/data/etc-letsencrypt:/etc/letsencrypt"
+
+# Never write mail to an unmounted local directory.
+MAIL_MOUNT="${MAIL_MOUNT:-/mnt/unraid-mail}"
+if [ "$MAIL_MOUNT" != /mnt/unraid-mail ]; then
+    echo 'Error: mail-server.service requires MAIL_MOUNT=/mnt/unraid-mail.' >&2
+    exit 1
+fi
+if ! findmnt --mountpoint "$MAIL_MOUNT" --types nfs,nfs4 >/dev/null; then
+    echo "Error: $MAIL_MOUNT is not an NFS mount. Mount the Unraid share first." >&2
+    exit 1
+fi
+if [ "$(findmnt -nro SOURCE --mountpoint "$MAIL_MOUNT")" != "nas.lan:/mnt/user/mail" ]; then
+    echo "Error: $MAIL_MOUNT is not the expected nas.lan:/mnt/user/mail share." >&2
+    exit 1
+fi
+if ! docker volume inspect mail-server-postgres >/dev/null 2>&1; then
+    if [ "${INITIALIZE_MAIL_DB:-}" != "yes" ]; then
+        echo 'Error: mail-server-postgres does not exist. Set INITIALIZE_MAIL_DB=yes only for a fresh database; see README.md.' >&2
+        exit 1
+    fi
+    echo 'A new PostgreSQL volume will be initialized from the image; existing accounts will not be copied.'
+fi
 
 # Check if the network exists
 if ! docker network ls --format '{{.Name}}' | grep -q "^$NETWORK_NAME$"; then
@@ -125,7 +149,7 @@ if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
     echo "Image '$IMAGE_NAME' does not exist. Creating it..."
     docker build -t "$IMAGE_NAME" \
         --build-arg ADDITIONAL_MY_NETWORKS="$ADDITIONAL_MY_NETWORKS" \
-        --build-arg RELAY_HOST="$RELAY_HOST" \
+        --build-arg RELAY_HOST="${RELAY_HOST:-}" \
         --build-arg DB_NAME="$DB_NAME" \
         --build-arg POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
         --build-arg DB_ADMIN_NAME="$DB_ADMIN_NAME" \
@@ -138,18 +162,69 @@ if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
         --build-arg MAIL_DOMAIN="$MAIL_DOMAIN" \
         --build-arg REQUIRE_STARTTLS="$REQUIRE_STARTTLS" \
         --build-arg TIMEZONE="$TIMEZONE" \
-        . || exit $?
+        "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit $?
 else
     echo "Image '$IMAGE_NAME' already exists."
 fi
 
-docker run \
-    -itd --network="$NETWORK_NAME" \
-    --restart=always \
-    --ip="$CONTAINER_IP_ADDR" \
-    --name="$CONTAINER_NAME" \
-    --hostname="$CONTAINER_HOST_NAME" \
-    --volume="$LETS_ENCRYPT_VOLUME" \
-    "$IMAGE_NAME"
+# Numeric IDs must continue to match existing Maildir ownership.
+mail_ids=$(docker run --rm --network none --entrypoint id "$IMAGE_NAME" -u "$DB_READER_NAME")
+mail_gid=$(docker run --rm --network none --entrypoint id "$IMAGE_NAME" -g "$DB_READER_NAME")
+if [ "$mail_ids:$mail_gid" != "1002:1002" ]; then
+    echo "Error: image mail user is $mail_ids:$mail_gid; the Unraid share requires 1002:1002." >&2
+    exit 1
+fi
 
+if ! docker run --rm --network none --user 1002:1002 --entrypoint sh \
+    --mount "type=bind,src=$MAIL_MOUNT,dst=/mail" "$IMAGE_NAME" -c 'test -r /mail && test -w /mail && test -x /mail'; then
+    echo 'Error: mail user cannot access the NFS share.' >&2
+    exit 1
+fi
+
+# Validate an existing container before handing it to systemd. Do not replace it.
+if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    existing_mail=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/home/mail"}}{{.Source}}{{end}}{{end}}' "$CONTAINER_NAME")
+    existing_db=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$CONTAINER_NAME")
+    existing_ip=$(docker inspect -f '{{with index .NetworkSettings.Networks "docker-network"}}{{.IPAddress}}{{end}}' "$CONTAINER_NAME")
+    existing_restart=$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$CONTAINER_NAME")
+    if [ "$existing_mail" != "$MAIL_MOUNT" ] || [ "$existing_db" != mail-server-postgres ] || \
+       [ "$existing_ip" != "$CONTAINER_IP_ADDR" ] || [ "$existing_restart" != no ]; then
+        echo 'Error: existing mail-server container has different storage, IP, network, or restart policy. Inspect it before proceeding.' >&2
+        exit 1
+    fi
+    echo 'Existing container has the expected storage and network; reusing it.'
+else
+    docker create \
+        --network="$NETWORK_NAME" --restart=no \
+        --ip="$CONTAINER_IP_ADDR" --name="$CONTAINER_NAME" \
+        --hostname="$CONTAINER_HOST_NAME" \
+        --volume="$LETS_ENCRYPT_VOLUME" \
+        --volume="mail-server-postgres:/var/lib/postgresql" \
+        --mount="type=bind,src=$MAIL_MOUNT,dst=/home/mail" \
+        "$IMAGE_NAME"
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "$(id -u)" -eq 0 ]; then
+    as_root() { "$@"; }
+else
+    as_root() { sudo "$@"; }
+fi
+if ! as_root cmp -s "$SCRIPT_DIR/mail-server.service" /etc/systemd/system/mail-server.service; then
+    as_root install -m 0644 "$SCRIPT_DIR/mail-server.service" /etc/systemd/system/mail-server.service
+    as_root systemctl daemon-reload
+fi
+as_root systemctl enable mail-server.service
+as_root systemctl start mail-server.service
+# Type=simple starts asynchronously; allow time for systemd to start the container.
+for attempt in {1..15}; do
+    if docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" | grep -Fxq true; then
+        break
+    fi
+    if [ "$attempt" -eq 15 ]; then
+        echo 'Error: mail-server is not running; check systemctl status mail-server.service and docker logs mail-server.' >&2
+        exit 1
+    fi
+    sleep 1
+done
 printf 'Logs:      docker logs %q --tail=200\n' "$CONTAINER_NAME"

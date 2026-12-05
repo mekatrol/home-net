@@ -21,7 +21,7 @@ tail -n +2 "$csv_file" | while IFS=, read -r email password display_name is_catc
     is_catchall="$(echo "$is_catchall" | tr -d '\r' | xargs)"
 
     if [ -n "$email" ] && [ -n "$password" ] && [ -n "$is_catchall" ]; then
-        echo "Row $row_number: email=$email, password=$password, display_name=$display_name, is catchall=$is_catchall"
+        echo "Row $row_number: email=$email, display_name=$display_name, is catchall=$is_catchall"
 
         username="${email%@*}"
         domain="${email#*@}"

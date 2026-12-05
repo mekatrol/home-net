@@ -1,0 +1,18 @@
+[Unit]
+Description=Mail server with Unraid mailbox storage
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=/mnt/unraid-mail
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'test "$$(/usr/bin/findmnt -nro SOURCE --mountpoint /mnt/unraid-mail --types nfs,nfs4)" = "nas.lan:/mnt/user/mail"'
+ExecStart=/bin/sh -c 'if [ "$$({ /usr/bin/docker inspect -f "{{.State.Running}}" mail-server; })" != true ]; then /usr/bin/docker start mail-server || exit 1; fi; exec /usr/bin/docker wait mail-server'
+ExecStop=/usr/bin/docker stop -t 60 mail-server
+Restart=always
+RestartSec=30
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

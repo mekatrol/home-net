@@ -86,8 +86,8 @@ RUN apt update && DEBIAN_FRONTEND=noninteractive apt install -y \
     openssh-server \
     nginx \
     postfix postfix-pgsql \
-    dovecot-core dovecot-imapd dovecot-pop3d dovecot-pgsql \
-    postgresql postgresql-contrib 
+    dovecot-core dovecot-imapd dovecot-pop3d dovecot-pgsql dovecot-lmtpd \
+    postgresql-16 postgresql-contrib
 
 RUN rm -rf /var/lib/apt/lists/*
 
@@ -142,7 +142,8 @@ RUN service postgresql start && \
     sudo -u postgres psql -d $DB_NAME -c "GRANT SELECT ON users TO $DB_READER_NAME;"  && \
     sudo -u postgres psql -d $DB_NAME -c "GRANT SELECT ON aliases TO $DB_READER_NAME;"  && \
     sudo -u postgres psql -d $DB_NAME -c "GRANT SELECT ON transports TO $DB_READER_NAME;" && \
-    if [ -n "$RELAY_HOST" ]; then sudo -u postgres psql -d $DB_NAME -c "INSERT INTO transports (domain, gid, transport) VALUES ('*', $DB_READER_GROUP_ID, 'relay:[$RELAY_HOST]:25') ON CONFLICT (domain) DO NOTHING;"; fi
+    if [ -n "$RELAY_HOST" ]; then sudo -u postgres psql -d $DB_NAME -c "INSERT INTO transports (domain, gid, transport) VALUES ('*', $DB_READER_GROUP_ID, 'relay:[$RELAY_HOST]:25') ON CONFLICT (domain) DO NOTHING;"; fi && \
+    service postgresql stop
 
 # Copy the users definition file
 COPY users.csv $CONFIG_DIR/users.csv 
@@ -189,9 +190,7 @@ RUN cat <<EOF > /etc/postfix/transports.cf
 user=$DB_READER_NAME
 password=$DB_READER_PASSWORD
 dbname=$DB_NAME
-table=transports
-select_field=transport
-where_field=domain
+query=SELECT CASE WHEN transport = 'virtual:' THEN 'lmtp:unix:private/dovecot-lmtp' ELSE transport END FROM transports WHERE domain = '%s'
 hosts=localhost
 EOF
 
@@ -267,15 +266,8 @@ RUN sudo postconf -e 'transport_maps = pgsql:/etc/postfix/transports.cf'
 RUN echo "/^Received:.*with ESMTPSA/ IGNORE\n/^Return-Receipt-To:/ IGNORE\n/^Disposition-Notification-To:/ IGNORE" > /etc/postfix/header_checks  
 RUN sudo postmap /etc/postfix/header_checks
 
-# Configure Dovecot master.cf
-RUN sudo cp /etc/dovecot/conf.d/10-master.conf /etc/dovecot/conf.d/10-master.conf.bak
-RUN sed -i '/unix_listener auth-userdb {/,/}/c\
-    unix_listener auth-userdb {\n\
-    path = /var/spool/postfix/private/auth\n\
-    mode = 0600\n\
-    user = postfix\n\
-    group = postfix\n\
-    }' /etc/dovecot/conf.d/10-master.conf
+# Preserve Dovecot's auth-userdb socket for LMTP and add a separate Postfix SASL socket.
+RUN printf 'service auth {\n  unix_listener /var/spool/postfix/private/auth {\n    mode = 0600\n    user = postfix\n    group = postfix\n  }\n}\n' > /etc/dovecot/conf.d/99-postfix-auth.conf
 
 # Configure Dovecot SSL
 RUN sudo cp /etc/dovecot/conf.d/10-ssl.conf /etc/dovecot/conf.d/10-ssl.conf.bak
@@ -285,6 +277,9 @@ RUN sudo sed -i "s/^ssl_key = <\/etc\/dovecot\/private\/dovecot.key/ssl_key = <\
 RUN sudo sed -i 's/^#ssl_min_protocol = TLSv1.2/ssl_min_protocol = TLSv1.2/' /etc/dovecot/conf.d/10-ssl.conf
 RUN sudo sed -i 's/^#ssl_prefer_server_ciphers = no/ssl_prefer_server_ciphers = yes/' /etc/dovecot/conf.d/10-ssl.conf
 
+# Dovecot 2.3 NFS recommendations: avoid mmap and flush mail/index writes.
+RUN printf '\nmmap_disable = yes\nmail_fsync = always\n' >> /etc/dovecot/conf.d/10-mail.conf
+
 # Configure Dovecot auth for plain and login
 RUN sudo sed -i 's/^auth_mechanisms = plain/auth_mechanisms = plain login/' /etc/dovecot/conf.d/10-auth.conf
 
@@ -292,10 +287,8 @@ RUN sudo sed -i 's/^auth_mechanisms = plain/auth_mechanisms = plain login/' /etc
 RUN sudo sed -i 's/^!include auth-system.conf.ext/#!include auth-system.conf.ext/' /etc/dovecot/conf.d/10-auth.conf
 RUN sudo sed -i 's/^#!include auth-sql.conf.ext/!include auth-sql.conf.ext/' /etc/dovecot/conf.d/10-auth.conf
 
-# We want to prefetch user information when querying password
-# See: https://doc.dovecot.org/2.3/configuration_manual/authentication/prefetch_userdb/#authentication-prefetch-userdb
-RUN sudo sed -i '/^userdb[[:space:]]*{/,/^}/ {/^\s*driver = sql/s/driver = sql/driver = prefetch/}' /etc/dovecot/conf.d/auth-sql.conf.ext
-RUN sudo sed -i '/^userdb[[:space:]]*{/,/^}/ {/^\s*args = \/etc\/dovecot\/dovecot-sql.conf.ext/s/^/# /}' /etc/dovecot/conf.d/auth-sql.conf.ext
+# LMTP requires a SQL userdb lookup without a preceding password lookup.
+# Keep the SQL userdb from the packaged auth-sql.conf.ext.
 
 # Set IDs of mail read group and account
 RUN sudo sed -i "s/^#mail_uid =/mail_uid = $DB_READER_NAME/" /etc/dovecot/conf.d/10-mail.conf
@@ -313,7 +306,11 @@ RUN sudo sed -i "s/^#mail_gid =/mail_gid = $DB_READER_NAME/" /etc/dovecot/conf.d
 RUN echo "driver = pgsql" > /etc/dovecot/dovecot-sql.conf.ext \
     && echo "connect = host=localhost dbname=$DB_NAME user=$DB_READER_NAME password=$DB_READER_PASSWORD" >> /etc/dovecot/dovecot-sql.conf.ext \
     && echo "default_pass_scheme = BLF-CRYPT" >> /etc/dovecot/dovecot-sql.conf.ext \
-    && echo "password_query = SELECT email as user, password, 'maildir:/home/mail/'||maildir as userdb_mail FROM users WHERE email = '%u'" >> /etc/dovecot/dovecot-sql.conf.ext
+    && echo "password_query = SELECT email as user, password, 'maildir:/home/mail/'||maildir as userdb_mail FROM users WHERE email = '%u'" >> /etc/dovecot/dovecot-sql.conf.ext \
+    && echo "user_query = SELECT email AS user, 'maildir:/home/mail/'||maildir AS mail FROM users WHERE email = '%u'" >> /etc/dovecot/dovecot-sql.conf.ext
+
+# Deliver local transport-map mail through Dovecot LMTP over a Postfix socket.
+RUN printf 'service lmtp {\n  unix_listener /var/spool/postfix/private/dovecot-lmtp {\n    mode = 0600\n    user = postfix\n    group = postfix\n  }\n}\n' > /etc/dovecot/conf.d/99-mail-lmtp.conf
 
 # Create directories for Postfix and Dovecot
 RUN mkdir -p /var/mail/vhosts && chown -R dovecot:dovecot /var/mail/vhosts
