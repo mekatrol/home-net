@@ -117,6 +117,18 @@ int main() {
   dateScene.render(animated, date, 0.1f);
   assert(dateScene.workerX() < 129);
   assert(!dateScene.dateWorkComplete());
+  // The removed upper-right stroke of the 4 becomes the top of the 5
+  // during the first climb, without a descent and second ascent.
+  bool transferred = false, sawMovingStroke = false;
+  for (int i = 0; i < 110; ++i) {
+    dateScene.render(animated, date, .1f);
+    sawMovingStroke |= animated.pixels()[6 * 160 + 53] == red;
+    if (animated.pixels()[3 * 160 + 50] == red) {
+      transferred = true;
+      break;
+    }
+  }
+  assert(sawMovingStroke && transferred);
   for (int i = 0; i < 10000; ++i) {
     dateScene.render(animated, date, .1f);
   }
@@ -131,6 +143,16 @@ int main() {
   date.tm_mday = 4;
   dateScene.render(animated, date, .1f);
   assert(!dateScene.dateWorkComplete());
+  bool reverseTransferSeen = false, surplusRemoved = false;
+  for (int i = 0; i < 120; ++i) {
+    dateScene.render(animated, date, .1f);
+    reverseTransferSeen |= animated.pixels()[6 * 160 + 53] == red;
+    if (reverseTransferSeen && animated.pixels()[27 * 160 + 50] != red) {
+      surplusRemoved = true;
+      break;
+    }
+  }
+  assert(reverseTransferSeen && surplusRemoved);
   for (int i = 0; i < 10000; ++i) {
     dateScene.render(animated, date, .1f);
   }

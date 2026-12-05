@@ -78,7 +78,7 @@ class BuilderScene {
     // Put down date equipment and descend before switching to time work.
     // A deployed ladder can stay wherever it is until date work resumes.
     if (timePending && state_ >= DateSelect) {
-      if (state_ == DateClimb) {
+      if (state_ == DateClimb || state_ == DateTransfer) {
         state_ = DateDescend;
       }
       if (state_ != DateDescend) {
@@ -251,6 +251,18 @@ class BuilderScene {
       }
       state_ = DateClimb;
     }
+    // At the top, collect any remaining unwanted stroke before descending.
+    auto selectRemovalAtTop = [&]() {
+      const int start = ladderCharacter_ * 14;
+      for (int i = start; i < start + 14; ++i) {
+        if (dateSlots_[i] && !dateWanted[i]) {
+          dateIndex_ = i;
+          dateAdding_ = false;
+          state_ = DateClimb;
+          return;
+        }
+      }
+    };
     if (state_ == DateClimb) {
       climb_ = std::min(1.f, climb_ + dt * .45f);
       if (climb_ >= 1) {
@@ -261,8 +273,34 @@ class BuilderScene {
         } else if (!dateAdding_ && !dateWanted[dateIndex_] && dateSlots_[dateIndex_]) {
           dateSlots_[dateIndex_] = false;
           carried_               = true;
+          transferSource_        = dateIndex_;
         }
         state_ = DateDescend;
+        if (carried_) {
+          const int start = ladderCharacter_ * 14;
+          for (int i = start; i < start + 14; ++i) {
+            if (!dateSlots_[i] && dateWanted[i]) {
+              dateIndex_ = i;
+              transferTime_ = 1.5f;
+              state_ = DateTransfer;
+              break;
+            }
+          }
+        } else {
+          selectRemovalAtTop();
+        }
+      }
+    }
+    // Move the stroke while still at the top of the same character's ladder.
+    if (state_ == DateTransfer) {
+      transferTime_ -= dt;
+      if (transferTime_ <= 0) {
+        if (!dateSlots_[dateIndex_] && dateWanted[dateIndex_]) {
+          dateSlots_[dateIndex_] = true;
+          carried_ = false;
+        }
+        state_ = DateDescend;
+        if (!carried_) selectRemovalAtTop();
       }
     }
     if (state_ == DateDescend) {
@@ -390,7 +428,7 @@ class BuilderScene {
       outlined(f, elbow, hand, dark, white);
     }
     // Layer the carried bar and face details over the body so they remain visible.
-    if (carried_) {
+    if (carried_ && state_ != DateTransfer) {
       if (state_ >= DateSelect) {
         line(f, manX_ + face_ * 5 - 2, 92 - rise, manX_ + face_ * 5 + 2, 92 - rise, red);
       } else {
@@ -405,6 +443,20 @@ class BuilderScene {
     line(f, head.x - 4, head.y - 1, head.x + 4, head.y - 1, cyan);
     f.pixel(int(head.x + face_), int(head.y), dark);
     line(f, neck.x, neck.y, neck.x - face_ * 4, neck.y + 3, orange);
+    if (state_ == DateTransfer) {
+      const BuilderBar from = dateBar(transferSource_), to = dateBar(dateIndex_);
+      const float progress = std::clamp(1.f - transferTime_ / 1.5f, 0.f, 1.f);
+      const float x = from.x + (to.x - from.x) * progress;
+      const float y = from.y + (to.y - from.y) * progress;
+      const float angle = from.angle + (to.angle - from.angle) * progress;
+      const auto halfLength = [](int index) {
+        const int segment = index % 14;
+        return segment == 0 || segment == 3 ? 4.f : segment == 6 || segment == 7 ? 1.5f : 3.f;
+      };
+      const float length = halfLength(transferSource_) + (halfLength(dateIndex_) - halfLength(transferSource_)) * progress;
+      line(f, x - std::cos(angle) * length, y - std::sin(angle) * length,
+           x + std::cos(angle) * length, y + std::sin(angle) * length, red, 1);
+    }
   }
 
  private:
@@ -422,6 +474,7 @@ class BuilderScene {
     DateToLadder,
     DateToPosition,
     DateClimb,
+    DateTransfer,
     DateDescend,
     DateCollectForStorage,
     DateReturnLadder,
@@ -430,8 +483,8 @@ class BuilderScene {
 
   bool dateSlots_[70]{}, dateAdding_ = false, ladderCarried_ = false, ladderDeployed_ = false;
   bool dateWorkComplete_ = false;
-  int dateIndex_ = -1, ladderCharacter_ = -1;
-  float ladderX_ = 6, climb_ = 0;
+  int dateIndex_ = -1, ladderCharacter_ = -1, transferSource_ = -1;
+  float ladderX_ = 6, climb_ = 0, transferTime_ = 0;
 
   // Fourteen segments: horizontal and side bars, diagonals, and
   // upper and lower centre verticals. Each remains a separate builder task.
