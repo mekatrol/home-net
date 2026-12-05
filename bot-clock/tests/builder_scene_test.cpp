@@ -106,13 +106,13 @@ int main() {
   Frame cloudFrame(160, 128);
   cloudScene.render(cloudFrame, date, 20.f);
   assert(cloudFrame.pixels()[15 * 160 + 47] == rgb565(90, 100, 130));
-  // The D has a full left stem and angled right corners distinct from zero.
+  // The D uses the centre stem and right edge of a 14-segment display.
   const auto red = rgb565(255, 40, 40);
   assert(animated.pixels()[3 * 160 + 74] == red);
-  assert(animated.pixels()[9 * 160 + 68] == red);
-  assert(animated.pixels()[21 * 160 + 68] == red);
-  assert(animated.pixels()[5 * 160 + 78] == red);
-  assert(animated.pixels()[25 * 160 + 78] == red);
+  assert(animated.pixels()[9 * 160 + 74] == red);
+  assert(animated.pixels()[21 * 160 + 74] == red);
+  assert(animated.pixels()[9 * 160 + 80] == red);
+  assert(animated.pixels()[21 * 160 + 80] == red);
   date.tm_mday = 5;
   dateScene.render(animated, date, 0.1f);
   assert(dateScene.workerX() < 129);
@@ -164,7 +164,7 @@ int main() {
       for (int s = 0; s < 7; ++s) {
         BuilderBar b = builderSlot(d, s);
         int x = int(b.x), y = int(b.y + 16);
-        if ((animated.pixels()[y * 160 + x] == rgb565(0, 220, 255)) != (expected.pixels()[y * 160 + x] == rgb565(0, 220, 255))) {
+        if ((animated.pixels()[y * 160 + x] == rgb565(100, 255, 0)) != (expected.pixels()[y * 160 + x] == rgb565(100, 255, 0))) {
           timeMatches = false;
         }
       }

@@ -2,6 +2,7 @@
 #include "builder_geometry.h"
 #include "builder_sky.h"
 #include "graphics.h"
+#include <initializer_list>
 #include <algorithm>
 #include <cmath>
 #include <ctime>
@@ -48,11 +49,11 @@ class BuilderScene {
     const int day               = std::clamp(time.tm_mday, 1, 31);
     const char* month           = months[std::clamp(time.tm_mon, 0, 11)];
     const char chars[]          = {day >= 10 ? char('0' + day / 10) : ' ', char('0' + day % 10), month[0], month[1], month[2]};
-    bool dateWanted[60]{};
+    bool dateWanted[70]{};
     for (int c = 0; c < 5; ++c) {
       unsigned mask = dateMask(chars[c]);
-      for (int segment = 0; segment < 12; ++segment) {
-        dateWanted[c * 12 + segment] = (mask >> segment) & 1;
+      for (int segment = 0; segment < 14; ++segment) {
+        dateWanted[c * 14 + segment] = (mask >> segment) & 1;
       }
     }
     // Start with a complete clock instead of animating every bar at startup.
@@ -60,7 +61,7 @@ class BuilderScene {
       for (int i = 0; i < 28; ++i) {
         slots_[i] = wanted[i];
       }
-      for (int i = 0; i < 60; ++i) {
+      for (int i = 0; i < 70; ++i) {
         dateSlots_[i] = dateWanted[i];
       }
       initialised_ = true;
@@ -91,7 +92,7 @@ class BuilderScene {
       }
     }
     if (state_ == Idle && !timePending) {
-      for (int i = 0; i < 60; ++i) {
+      for (int i = 0; i < 70; ++i) {
         if (dateSlots_[i] != dateWanted[i]) {
           state_ = DateSelect;
           break;
@@ -102,23 +103,23 @@ class BuilderScene {
     if (state_ == DateSelect) {
       dateIndex_ = -1;
       if (ladderDeployed_ && ladderCharacter_ >= 0) {
-        const int start = ladderCharacter_ * 12;
+        const int start = ladderCharacter_ * 14;
         // Reuse a removed stroke within this character before visiting the crate.
-        for (int i = start; i < start + 12; ++i) {
+        for (int i = start; i < start + 14; ++i) {
           if (carried_ && !dateSlots_[i] && dateWanted[i]) {
             dateIndex_ = i;
             break;
           }
         }
         if (!carried_) {
-          for (int i = start; i < start + 12; ++i) {
+          for (int i = start; i < start + 14; ++i) {
             if (dateSlots_[i] && !dateWanted[i]) {
               dateIndex_ = i;
               break;
             }
           }
           if (dateIndex_ < 0) {
-            for (int i = start; i < start + 12; ++i) {
+            for (int i = start; i < start + 14; ++i) {
               if (dateSlots_[i] != dateWanted[i]) {
                 dateIndex_ = i;
                 break;
@@ -128,11 +129,11 @@ class BuilderScene {
         }
       }
       if (dateIndex_ < 0 && !carried_) {
-        for (int i = 0; i < 60; ++i) {
+        for (int i = 0; i < 70; ++i) {
           if (dateSlots_[i] != dateWanted[i]) {
-            const int start = (i / 12) * 12;
+            const int start = (i / 14) * 14;
             dateIndex_      = i;
-            for (int j = start; j < start + 12; ++j) {
+            for (int j = start; j < start + 14; ++j) {
               if (dateSlots_[j] && !dateWanted[j]) {
                 dateIndex_ = j;
                 break;
@@ -148,7 +149,7 @@ class BuilderScene {
         dateAdding_ = dateWanted[dateIndex_];
         if (dateAdding_ && !carried_) {
           state_ = DateToCrate;
-        } else if (ladderDeployed_ && ladderCharacter_ == dateIndex_ / 12) {
+        } else if (ladderDeployed_ && ladderCharacter_ == dateIndex_ / 14) {
           state_ = DateToPosition;
         } else {
           state_ = DateToLadder;
@@ -229,19 +230,19 @@ class BuilderScene {
     // to the shared crate. It moves only when a different character needs work.
     if (state_ == DateToCrate && walk(129)) {
       carried_ = true;
-      state_   = ladderDeployed_ && ladderCharacter_ == dateIndex_ / 12 ? DateToPosition : DateToLadder;
+      state_   = ladderDeployed_ && ladderCharacter_ == dateIndex_ / 14 ? DateToPosition : DateToLadder;
     }
     if (state_ == DateToLadder && walk(ladderDeployed_ ? ladderX_ : 6.f)) {
       ladderDeployed_ = false;
       ladderCarried_  = true;
       state_          = DateToPosition;
     }
-    if (state_ == DateToPosition && walk(ladderCarried_ ? dateBar((dateIndex_ / 12) * 12).x : ladderX_)) {
+    if (state_ == DateToPosition && walk(ladderCarried_ ? dateBar((dateIndex_ / 14) * 14).x : ladderX_)) {
       if (ladderCarried_) {
         ladderCarried_   = false;
         ladderDeployed_  = true;
         ladderX_         = manX_;
-        ladderCharacter_ = dateIndex_ / 12;
+        ladderCharacter_ = dateIndex_ / 14;
       }
       state_ = DateClimb;
     }
@@ -280,7 +281,7 @@ class BuilderScene {
       state_           = DateSelect;
     }
     dateWorkComplete_ = state_ == Idle && !ladderDeployed_ && !ladderCarried_;
-    for (int i = 0; i < 60; ++i) {
+    for (int i = 0; i < 70; ++i) {
       dateWorkComplete_ &= dateSlots_[i] == dateWanted[i];
     }
 
@@ -295,20 +296,24 @@ class BuilderScene {
     }
     // The horizontal ground line anchors both the character and the crate.
     line(f, 0, 108, 159, 108, rgb565(60, 70, 110));
-    // Draw only bars currently in place; a carried bar is drawn with the figure.
-    for (int i = 0; i < 28; ++i) {
-      if (slots_[i]) {
+    // Paint inactive segments first so lit segments stay bright at intersections.
+    const auto green = rgb565(100, 255, 0), darkGreen = rgb565(12, 48, 4);
+    const auto red = rgb565(255, 40, 40), darkRed = rgb565(55, 8, 8);
+    for (int pass = 0; pass < 2; ++pass) {
+      for (int i = 0; i < 28; ++i) {
+        if (slots_[i] != (pass == 1)) continue;
         BuilderBar b = builderSlot(i / 7, i % 7);
-        bar(f, b.x, b.y + 16, b.angle, cyan);
+        bar(f, b.x, b.y + 16, b.angle, pass ? green : darkGreen);
       }
-    }
-    const auto red = rgb565(255, 40, 40);
-    for (int i = 0; i < 60; ++i) {
-      if (dateSlots_[i]) {
-        BuilderBar b           = dateBar(i);
-        const float halfLength = b.angle == 0 ? 4.f : 3.f;
-        line(f, b.x - std::cos(b.angle) * halfLength, b.y - std::sin(b.angle) * halfLength, b.x + std::cos(b.angle) * halfLength,
-             b.y + std::sin(b.angle) * halfLength, red, 1);
+      for (int i = 0; i < 70; ++i) {
+        if (dateSlots_[i] != (pass == 1)) continue;
+        BuilderBar b = dateBar(i);
+        const int segment = i % 14;
+        const float halfLength = segment == 0 || segment == 3 ? 4.f :
+                                 segment == 6 || segment == 7 ? 1.5f : 3.f;
+        line(f, b.x - std::cos(b.angle) * halfLength, b.y - std::sin(b.angle) * halfLength,
+             b.x + std::cos(b.angle) * halfLength, b.y + std::sin(b.angle) * halfLength,
+             pass ? red : darkRed, 1);
       }
     }
     // Paint effects over the date while keeping the ladder and worker in front.
@@ -322,8 +327,8 @@ class BuilderScene {
       line(f, lx - 3, y, lx + 3, y, orange);
     }
     // Two fixed dots separate hours from minutes.
-    circle(f, 66, 75, 1, cyan);
-    circle(f, 66, 88, 1, cyan);
+    circle(f, 66, 75, 1, green);
+    circle(f, 66, 88, 1, green);
     // Crate occupies x=134..156 on the same ground line.
     f.fillRect(134, 95, 22, 13, rgb565(80, 53, 32));
     line(f, 134, 95, 155, 95, orange);
@@ -379,7 +384,7 @@ class BuilderScene {
       if (state_ >= DateSelect) {
         line(f, manX_ + face_ * 5 - 2, 92 - rise, manX_ + face_ * 5 + 2, 92 - rise, red);
       } else {
-        bar(f, manX_ + face_ * 5, 92 - rise, 0, cyan);
+        bar(f, manX_ + face_ * 5, 92 - rise, 0, green);
       }
     }
     // The dark outline, light face, cyan helmet and orange scarf distinguish
@@ -413,106 +418,72 @@ class BuilderScene {
     DateReturnCrate
   } state_ = Idle;
 
-  bool dateSlots_[60]{}, dateAdding_ = false, ladderCarried_ = false, ladderDeployed_ = false;
+  bool dateSlots_[70]{}, dateAdding_ = false, ladderCarried_ = false, ladderDeployed_ = false;
   bool dateWorkComplete_ = false;
   int dateIndex_ = -1, ladderCharacter_ = -1;
   float ladderX_ = 6, climb_ = 0;
 
-  // Twelve strokes: the seven-segment frame and diagonals for letter shapes.
+  // Fourteen segments: horizontal and side bars, diagonals, and
+  // upper and lower centre verticals. Each remains a separate builder task.
   static unsigned dateMask(char c) {
+    auto mask = [](std::initializer_list<int> segments) {
+      unsigned result = 0;
+      for (int segment : segments) result |= 1u << segment;
+      return result;
+    };
     switch (c) {
-      case '0':
-        return 0x3f;
-      case '1':
-        return 0x06;
-      case '2':
-        return 0x5b;
-      case '3':
-        return 0x4f;
-      case '4':
-        return 0x66;
-      case '5':
-        return 0x6d;
-      case '6':
-        return 0x7d;
-      case '7':
-        return 0x07;
-      case '8':
-        return 0x7f;
-      case '9':
-        return 0x6f;
-      case 'A':
-        return 0x77;
-      case 'B':
-        return 0x7c;
-      case 'C':
-        return 0x39;
-      case 'D':
-        return 0x3f | 0xc00;
-      case 'E':
-        return 0x79;
-      case 'F':
-        return 0x71;
-      case 'G':
-        return 0x3d | 0x40;
-      case 'J':
-        return 0x1e;
-      case 'L':
-        return 0x38;
-      case 'M':
-        return 0x36 | 0x180;
-      case 'N':
-        return 0x36 | 0x80;
-      case 'O':
-        return 0x3f;
-      case 'P':
-        return 0x73;
-      case 'R':
-        return 0x73 | 0x200;
-      case 'S':
-        return 0x6d;
-      case 'T':
-        return 0x78;
-      case 'U':
-        return 0x3e;
-      case 'V':
-        return 0x3e;
-      case 'Y':
-        return 0x6e;
-      default:
-        return 0;
+      case '0': return mask({0,1,2,3,4,5});
+      case '1': return mask({1,2});
+      case '2': return mask({0,1,6,7,4,3});
+      case '3': return mask({0,1,2,3,6,7});
+      case '4': return mask({5,6,7,1,2});
+      case '5': return mask({0,5,6,7,2,3});
+      case '6': return mask({0,5,6,7,4,2,3});
+      case '7': return mask({0,1,2});
+      case '8': return mask({0,1,2,3,4,5,6,7});
+      case '9': return mask({0,1,2,3,5,6,7});
+      case 'A': return mask({0,1,2,4,5,6,7});
+      case 'B': return mask({0,1,2,3,7,12,13});
+      case 'C': return mask({0,3,4,5});
+      case 'D': return mask({0,1,2,3,12,13});
+      case 'E': return mask({0,3,4,5,6,7});
+      case 'F': return mask({0,4,5,6,7});
+      case 'G': return mask({0,2,3,4,5,7});
+      case 'J': return mask({1,2,3,4});
+      case 'L': return mask({3,4,5});
+      case 'M': return mask({1,2,4,5,8,9});
+      case 'N': return mask({1,2,4,5,8,11});
+      case 'O': return mask({0,1,2,3,4,5});
+      case 'P': return mask({0,1,4,5,6,7});
+      case 'R': return mask({0,1,4,5,6,7,11});
+      case 'S': return mask({0,2,3,5,6,7});
+      case 'T': return mask({0,12,13});
+      case 'U': return mask({1,2,3,4,5});
+      case 'V': return mask({5,1,10,11});
+      case 'Y': return mask({8,9,13});
+      default: return 0;
     }
   }
 
   static BuilderBar dateBar(int index) {
     static const int x[] = {28, 44, 68, 84, 100};
-    int cell = index / 12, segment = index % 12;
+    int cell = index / 14, segment = index % 14;
     constexpr float v = 1.57079632679f, diag = .78539816339f;
     switch (segment) {
-      case 0:
-        return {float(x[cell] + 6), 3, 0};
-      case 1:
-        return {float(x[cell] + 12), 9, v};
-      case 2:
-        return {float(x[cell] + 12), 21, v};
-      case 3:
-        return {float(x[cell] + 6), 27, 0};
-      case 4:
-        return {float(x[cell]), 21, v};
-      case 5:
-        return {float(x[cell]), 9, v};
-      case 6:
-        return {float(x[cell] + 6), 15, 0};
-      case 7:
-        return {float(x[cell] + 3), 9, diag};
-      case 8:
-        return {float(x[cell] + 9), 9, -diag};
-      case 9:
-        return {float(x[cell] + 9), 21, diag};
-      case 10:
-        return {float(x[cell] + 10), 5, diag};
-      default:
-        return {float(x[cell] + 10), 25, -diag};
+      case 0: return {float(x[cell] + 6), 3, 0};
+      case 1: return {float(x[cell] + 12), 9, v};
+      case 2: return {float(x[cell] + 12), 21, v};
+      case 3: return {float(x[cell] + 6), 27, 0};
+      case 4: return {float(x[cell]), 21, v};
+      case 5: return {float(x[cell]), 9, v};
+      case 6: return {float(x[cell] + 3), 15, 0};
+      case 7: return {float(x[cell] + 9), 15, 0};
+      case 8: return {float(x[cell] + 3), 9, diag};
+      case 9: return {float(x[cell] + 9), 9, -diag};
+      case 10: return {float(x[cell] + 3), 21, -diag};
+      case 11: return {float(x[cell] + 9), 21, diag};
+      case 12: return {float(x[cell] + 6), 9, v};
+      default: return {float(x[cell] + 6), 21, v};
     }
   }
 
