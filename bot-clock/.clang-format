@@ -1,0 +1,12 @@
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++17
+IndentWidth: 2
+ColumnLimit: 130
+SortIncludes: Never
+IndentCaseLabels: true
+InsertBraces: true
+SeparateDefinitionBlocks: Always
+AlignConsecutiveAssignments:
+  Enabled: true
+  AcrossEmptyLines: false
