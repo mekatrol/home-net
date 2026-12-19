@@ -316,7 +316,8 @@ RUN printf 'service lmtp {\n  unix_listener /var/spool/postfix/private/dovecot-l
 RUN postconf -e 'enable_original_recipient = yes' 'mail-lmtp_destination_recipient_limit = 1' \
     && postconf -M 'mail-lmtp/unix=mail-lmtp unix - - y - - lmtp flags=O'
 
-LABEL mail-server.recipient-blacklist="1"
+LABEL mail-server.recipient-blacklist="2"
+COPY --chmod=0600 recipient-blacklist.csv /etc/dovecot/recipient-blacklist.csv
 COPY compile-recipient-blacklist.py /usr/local/lib/compile-recipient-blacklist.py
 RUN printf 'protocol lmtp {\n  mail_plugins = $mail_plugins sieve\n}\nplugin {\n  sieve =\n  sieve_before = /etc/dovecot/recipient-blacklist.sieve\n}\n' > /etc/dovecot/conf.d/99-recipient-blacklist.conf
 
@@ -373,7 +374,9 @@ RUN  ln -fs /usr/share/zoneinfo/$TIMEZONE /etc/localtime && \
 RUN echo "#!/bin/bash\n\
     rm -f /run/mail-users.imported\n\
     umask 027\n\
-    python3 /usr/local/lib/compile-recipient-blacklist.py /run/mail-policy/recipient-blacklist.csv /etc/dovecot/recipient-blacklist.sieve || exit 1\n\
+    blacklist_csv=/etc/dovecot/recipient-blacklist.csv\n\
+    if [ -d /run/mail-policy ]; then blacklist_csv=/run/mail-policy/recipient-blacklist.csv; fi\n\
+    python3 /usr/local/lib/compile-recipient-blacklist.py \"\$blacklist_csv\" /etc/dovecot/recipient-blacklist.sieve || exit 1\n\
     sievec /etc/dovecot/recipient-blacklist.sieve || exit 1\n\
     chgrp $(id -gn "$DB_READER_NAME") /etc/dovecot/recipient-blacklist.sieve /etc/dovecot/recipient-blacklist.svbin || exit 1\n\
     chmod 0640 /etc/dovecot/recipient-blacklist.sieve /etc/dovecot/recipient-blacklist.svbin || exit 1\n\

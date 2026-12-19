@@ -1,5 +1,6 @@
 **
 !Dockerfile
 !users.csv
+!recipient-blacklist.csv
 !add_users.sh
 !compile-recipient-blacklist.py

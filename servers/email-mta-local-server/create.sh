@@ -202,9 +202,8 @@ else
     echo "Image '$IMAGE_NAME' already exists."
 fi
 
-if [ -n "$MAIL_POLICY_DIR" ] &&
-   [ "$(docker image inspect -f '{{index .Config.Labels "mail-server.recipient-blacklist"}}' "$IMAGE_NAME")" != 1 ]; then
-    echo 'Error: rebuild the mail-server image to enable the recipient blacklist. See README.md.' >&2
+if [ "$(docker image inspect -f '{{index .Config.Labels "mail-server.recipient-blacklist"}}' "$IMAGE_NAME")" != 2 ]; then
+    echo 'Error: rebuild the mail-server image to use the updated recipient blacklist. See README.md.' >&2
     exit 1
 fi
 if [ -n "$MAIL_USERS_CSV" ] &&
@@ -229,6 +228,10 @@ fi
 
 # Validate an existing container before handing it to systemd. Do not replace it.
 if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    if [ "$(docker inspect -f '{{index .Config.Labels "mail-server.recipient-blacklist"}}' "$CONTAINER_NAME")" != 2 ]; then
+        echo 'Error: recreate the existing mail-server container to use the updated recipient blacklist. See README.md.' >&2
+        exit 1
+    fi
     existing_mail=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/home/mail"}}{{.Source}}{{end}}{{end}}' "$CONTAINER_NAME")
     existing_db=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$CONTAINER_NAME")
     existing_ip=$(docker inspect -f '{{with index .NetworkSettings.Networks "docker-network"}}{{.IPAddress}}{{end}}' "$CONTAINER_NAME")

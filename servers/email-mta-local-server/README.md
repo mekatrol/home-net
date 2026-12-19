@@ -33,7 +33,7 @@ Rebuild the image and recreate the container to add the mount to an existing dep
 
 ## Recipient blacklist
 
-The checked-in `recipient-blacklist.csv` is a sample. On the Docker host, copy it to a dedicated directory outside the checkout, such as `/etc/mail-server/policy`. Replace the example rows in the host copy with your rules and restrict who can read and edit it.
+The checked-in `recipient-blacklist.csv` is a sample. On the Docker host, put your rules in `recipient-blacklist.csv` next to the Dockerfile before building, just as you would for `users.csv`. Keep the sample in Git. Docker copies the host file into the image, and the container compiles it at startup.
 
 ```csv
 type,domain,local_part
@@ -43,9 +43,11 @@ regex,example.com,^promo-[0-9]+$
 
 Each row matches one domain and either an exact local part or a POSIX extended regular expression. Matching is ASCII case-insensitive. Anchor a regex with `^` and `$` to match the entire local part. Quote CSV fields that contain commas. Leave only the header for an empty list.
 
-Use `MAIL_POLICY_DIR=/etc/mail-server/policy` alongside your existing `create.sh` settings. This mounts the directory read-only and compiles the CSV at container startup. Leave the variable unset when you have no policy directory. On an existing persistent installation, use `destroy.sh` and then `create.sh` to install the new image and mount. Afterward, update the host CSV and run `sudo systemctl restart mail-server.service` to apply changes without a rebuild. Invalid configuration stops startup. Check `docker logs mail-server` if a restart fails.
+Use `bash ./destroy.sh` and then `bash ./create.sh` with your usual settings to rebuild after editing the build-directory CSV. If you prefer to keep production rules outside the image, set `MAIL_POLICY_DIR` to a host directory containing `recipient-blacklist.csv`. The read-only mount takes precedence over the built-in copy. For a mounted policy, restart `mail-server.service` after editing the host file. Invalid configuration stops startup. Check `docker logs mail-server` if a restart fails.
 
 Postfix uses the original SMTP recipient it received from the upstream relay. Dovecot delivers matches to the resolved mailbox's `Junk` folder and creates that folder if needed. Set Roundcube to use the same folder for Junk. Test with an exact match, a regex match, an unmatched catch-all address, and a Bcc to a matching address. Also test two recipients in one SMTP transaction to confirm each delivery uses its own original address.
+
+If a match goes to Inbox, check that the image was rebuilt with the correct CSV or that the override directory was mounted. The built-in copy is at `/etc/dovecot/recipient-blacklist.csv` inside the container. The optional override is at `/run/mail-policy/recipient-blacklist.csv`.
 
 ## Startup after reboot
 

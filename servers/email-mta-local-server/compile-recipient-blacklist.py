@@ -9,9 +9,6 @@ def sieve_string(value):
 
 def compile_rules(source):
     yield 'require ["fileinto", "mailbox", "regex"];'
-    if not source.parent.exists():
-        return
-
     with source.open(encoding="utf-8-sig", newline="") as rules:
         rows = csv.reader(rules, strict=True)
         if next(rows, None) != ["type", "domain", "local_part"]:
