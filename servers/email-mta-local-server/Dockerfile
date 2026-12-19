@@ -162,7 +162,9 @@ RUN sudo sed -i "s/DB_NAME=\"maildb\"/DB_NAME=$DB_NAME/" $CONFIG_DIR/add_users.s
 RUN sudo sed -i "s/GROUP_ID=\"1002\"/GROUP_ID=\"$(id -g $DB_READER_NAME)\"/" $CONFIG_DIR/add_users.sh
 
 # Make executable
-RUN chmod +x $CONFIG_DIR/add_users.sh
+RUN chmod +x $CONFIG_DIR/add_users.sh \
+    && install -o root -g root -m 0755 "$CONFIG_DIR/add_users.sh" /usr/local/sbin/add_users.sh
+LABEL mail-server.user-import="1"
 
 # Configure SQL for reading users
 RUN cat <<EOF > /etc/postfix/users.cf
@@ -369,6 +371,7 @@ RUN  ln -fs /usr/share/zoneinfo/$TIMEZONE /etc/localtime && \
 
 # Create container startup script
 RUN echo "#!/bin/bash\n\
+    rm -f /run/mail-users.imported\n\
     umask 027\n\
     python3 /usr/local/lib/compile-recipient-blacklist.py /run/mail-policy/recipient-blacklist.csv /etc/dovecot/recipient-blacklist.sieve || exit 1\n\
     sievec /etc/dovecot/recipient-blacklist.sieve || exit 1\n\
@@ -377,7 +380,8 @@ RUN echo "#!/bin/bash\n\
     umask 022\n\
     sudo service syslog-ng start\n\
     sudo service ssh start\n\
-    sudo service postgresql start\n\
+    sudo service postgresql start || exit 1\n\
+    if [ -e /run/mail-users.csv ]; then /usr/local/sbin/add_users.sh /run/mail-users.csv && touch /run/mail-users.imported || exit 1; fi\n\
     sudo service postfix start\n\
     sudo service dovecot start\n\
     [ -f /opt/watchdog/.venv/bin/python ] && sudo -u watchdog bash -c 'nohup /opt/watchdog/.venv/bin/python /opt/watchdog/main.py >> /var/log/watchdog/watchdog.log 2>&1 &'\n\

@@ -18,6 +18,7 @@ set -euo pipefail
 # RELAY_HOST="192.168.10.1" \
 # INITIALIZE_MAIL_DB="yes" \
 # MAIL_POLICY_DIR="/etc/mail-server/policy" \
+# MAIL_USERS_CSV="/etc/mail-server/users.csv" \
 # ./create.sh
 
 # Check required arguments
@@ -116,6 +117,22 @@ CONTAINER_HOST_NAME="$HOSTNAME"
 # The lets encrypt volume
 LETS_ENCRYPT_VOLUME="/data/etc-letsencrypt:/etc/letsencrypt"
 
+# Mount the real account CSV at startup without adding it to the image.
+MAIL_USERS_CSV="${MAIL_USERS_CSV:-}"
+users_mount=()
+if [ -n "$MAIL_USERS_CSV" ]; then
+    if [[ "$MAIL_USERS_CSV" != /* ]] || [ ! -f "$MAIL_USERS_CSV" ]; then
+        echo 'Error: MAIL_USERS_CSV must be the absolute path to the host user CSV.' >&2
+        exit 1
+    fi
+    MAIL_USERS_CSV=$(realpath -e -- "$MAIL_USERS_CSV")
+    if [[ "$MAIL_USERS_CSV" == *','* ]]; then
+        echo 'Error: the resolved MAIL_USERS_CSV path must not contain a comma.' >&2
+        exit 1
+    fi
+    users_mount=(--mount "type=bind,src=$MAIL_USERS_CSV,dst=/run/mail-users.csv,readonly")
+fi
+
 # Mount the directory so the host can replace the CSV atomically between restarts.
 MAIL_POLICY_DIR="${MAIL_POLICY_DIR:-}"
 policy_mount=()
@@ -190,6 +207,11 @@ if [ -n "$MAIL_POLICY_DIR" ] &&
     echo 'Error: rebuild the mail-server image to enable the recipient blacklist. See README.md.' >&2
     exit 1
 fi
+if [ -n "$MAIL_USERS_CSV" ] &&
+   [ "$(docker image inspect -f '{{index .Config.Labels "mail-server.user-import"}}' "$IMAGE_NAME")" != 1 ]; then
+    echo 'Error: rebuild the mail-server image to enable automatic user import. See README.md.' >&2
+    exit 1
+fi
 
 # Numeric IDs must continue to match existing Maildir ownership.
 mail_ids=$(docker run --rm --network none --entrypoint id "$IMAGE_NAME" -u "$DB_READER_NAME")
@@ -212,6 +234,11 @@ if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
     existing_ip=$(docker inspect -f '{{with index .NetworkSettings.Networks "docker-network"}}{{.IPAddress}}{{end}}' "$CONTAINER_NAME")
     existing_restart=$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$CONTAINER_NAME")
     existing_policy=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/run/mail-policy"}}{{.Source}}:{{.RW}}{{end}}{{end}}' "$CONTAINER_NAME")
+    existing_users=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/run/mail-users.csv"}}{{.Source}}:{{.RW}}{{end}}{{end}}' "$CONTAINER_NAME")
+    if [ "$existing_users" != "${MAIL_USERS_CSV:+$MAIL_USERS_CSV:false}" ]; then
+        echo 'Error: existing mail-server container has a different users CSV mount. Recreate it to change MAIL_USERS_CSV.' >&2
+        exit 1
+    fi
     if [ "$existing_policy" != "${MAIL_POLICY_DIR:+$MAIL_POLICY_DIR:false}" ]; then
         echo 'Error: existing mail-server container has a different policy mount. Recreate it to change MAIL_POLICY_DIR.' >&2
         exit 1
@@ -231,6 +258,7 @@ else
         --volume="mail-server-postgres:/var/lib/postgresql" \
         --mount="type=bind,src=$MAIL_MOUNT,dst=/home/mail" \
         "${policy_mount[@]}" \
+        "${users_mount[@]}" \
         "$IMAGE_NAME"
 fi
 
@@ -246,13 +274,20 @@ if ! as_root cmp -s "$SCRIPT_DIR/mail-server.service" /etc/systemd/system/mail-s
 fi
 as_root systemctl enable mail-server.service
 as_root systemctl start mail-server.service
-# Type=simple starts asynchronously; allow time for systemd to start the container.
-for attempt in {1..15}; do
+# Type=simple starts asynchronously. Wait for the requested import as well as Docker.
+startup_attempts=15
+if [ -n "$MAIL_USERS_CSV" ]; then
+    startup_attempts=120
+fi
+for ((attempt = 1; attempt <= startup_attempts; attempt++)); do
     if docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" | grep -Fxq true; then
-        break
+        if [ -z "$MAIL_USERS_CSV" ] ||
+           docker exec "$CONTAINER_NAME" test -f /run/mail-users.imported 2>/dev/null; then
+            break
+        fi
     fi
-    if [ "$attempt" -eq 15 ]; then
-        echo 'Error: mail-server is not running; check systemctl status mail-server.service and docker logs mail-server.' >&2
+    if [ "$attempt" -eq "$startup_attempts" ]; then
+        echo 'Error: mail-server did not finish starting; check systemctl status mail-server.service and docker logs mail-server.' >&2
         exit 1
     fi
     sleep 1

@@ -20,8 +20,16 @@ Verify `findmnt /mnt/unraid-mail` before starting. Only one mail server should w
 2. The guard in `destroy.sh` protects legacy container data. After verifying backups and deciding to discard the old container, run `DISCARD_LEGACY_DATA=yes ./destroy.sh`. This removes the legacy container and image, not Docker volumes or Unraid files. Do not use this override if you still need to recover the original container data.
 3. Check whether `docker volume inspect mail-server-postgres` reports an existing volume. Existing volumes are reused and never reset by these scripts. If one already exists, inspect it and decide what data it contains; do not remove it blindly.
 4. Run `create.sh` with the intended database, SSH, domain and relay settings as shown in the script. Set `INITIALIZE_MAIL_DB=yes` only when intentionally creating a new database volume. On first container creation Docker initializes the empty named volume from the image, including its initialized PostgreSQL 16 cluster. There are initially no mailbox accounts. Later rebuilds reuse the volume; changing build arguments does not alter existing database passwords.
-5. Create your real users and aliases. The image copies the example `users.csv` and `add_users.sh` to the SSH user's home; the sample CSV is not production data. Populate the container's CSV securely and run the script there, then remove the plaintext CSV. Do not commit passwords to the repository or image. Existing IMAP accounts and aliases are not restored automatically. `add_users.sh` constructs SQL from CSV without escaping; use it only with trusted inputs or use a safer account provisioning method.
+5. Set `MAIL_USERS_CSV` when running `create.sh` to provision your accounts and aliases automatically from the Docker host. See [Automatic user import](#automatic-user-import).
 6. Test the new configuration before relying on it: check services and Postfix/Dovecot logs, sign into Roundcube, send and receive messages, exercise aliases and catch-all routes, and verify upstream queued mail. LMTP and NFS have not been integration-tested with this Unraid deployment. A functioning container is not proof that incoming delivery works.
+
+## Automatic user import
+
+The repository's `users.csv` is a sample. Copy it to a private location on the Docker host outside the checkout, such as `/etc/mail-server/users.csv`. Set permissions to `0600`, replace the sample rows with your accounts, and set `MAIL_USERS_CSV=/etc/mail-server/users.csv` alongside your other `create.sh` settings.
+
+The CSV is mounted read-only at runtime. Startup runs `add_users.sh` after PostgreSQL starts and before Postfix starts. The import creates missing accounts, aliases, domain transports and catch-all entries in a single transaction. Existing passwords, aliases and routes are preserved on a rebuild or restart. Use `y` or `n` in the `is_catchall` column. Quote CSV fields that contain commas.
+
+Rebuild the image and recreate the container to add the mount to an existing deployment. Subsequent starts read the mounted file again. Leave `MAIL_USERS_CSV` unset to skip automatic import. You can still run `add_users.sh /path/to/users.csv` inside the container for a manual import.
 
 ## Recipient blacklist
 
