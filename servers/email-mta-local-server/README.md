@@ -49,6 +49,24 @@ Postfix uses the original SMTP recipient it received from the upstream relay. Do
 
 If a match goes to Inbox, check that the image was rebuilt with the correct CSV or that the override directory was mounted. The built-in copy is at `/etc/dovecot/recipient-blacklist.csv` inside the container. The optional override is at `/run/mail-policy/recipient-blacklist.csv`.
 
+### Sync rules from the Docker host
+
+Run these commands from the deployment directory on the Docker host, using an account with Docker access. The script always uses the `recipient-blacklist.csv` next to itself, even when invoked from another directory.
+
+```bash
+./recipient-policy.sh list
+# Edit recipient-blacklist.csv on the Docker host.
+./recipient-policy.sh sync
+./recipient-policy.sh list
+```
+
+- `list` prints the Sieve policy installed in the running container. Each rule shows its domain and local-part test. `:is` is an exact match and `:regex` is a regex match. Unsynced changes to the host CSV are visible only in the CSV.
+- `sync` replaces the whole policy with the host CSV. Add rows to block recipients and delete rows to unblock them. Leave the header by itself to clear the blacklist. Repeating the same sync does not append rules or restart Dovecot.
+
+The container validates and compiles a changed policy before stopping Dovecot. On success, only Dovecot restarts. IMAP and POP clients may briefly reconnect, and Postfix continues to accept and queue mail while LMTP is unavailable. The new rules apply to subsequent deliveries. For the default copied-file setup, the script updates the container's CSV too, so the rules survive a restart. The host CSV remains the source for future builds.
+
+If the deployment uses `MAIL_POLICY_DIR`, the mounted CSV must be the same file as the CSV next to this script. The script refuses to sync two different sources. For a malformed CSV or regex, fix the host file and rerun `sync`. Keep the host's real rules out of Git.
+
 ## Startup after reboot
 
 Docker restart policy is disabled so Docker cannot start mail while the NAS is unmounted. `create.sh` installs, enables and starts the included systemd service (using `sudo` when necessary). The service requires `/mnt/unraid-mail` and verifies the NFS source before starting. Re-running `create.sh` reuses a container only if its mounts, network, IP and restart policy match; it does not rebuild or replace a running container. After editing the Dockerfile, use `destroy.sh` and `create.sh` to rebuild the image.

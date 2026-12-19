@@ -27,13 +27,18 @@ set -euo pipefail
 # Use the container's clock and the queue directory configured in Postfix.
 deadline=$((SECONDS + $1))
 queue_dir=$(postconf -h queue_directory)
-cd "$queue_dir"
 
 # Check the spool directly so held, deferred and locally submitted mail count.
 queue_empty() {
-    local pending
-    pending=$(find maildrop incoming active deferred hold corrupt -type f -print -quit) || return 2
-    [ -z "$pending" ]
+    local queue pending
+    for queue in "$queue_dir"/{maildrop,incoming,active,deferred,hold,corrupt}; do
+        # A container that failed during startup may have no directory for this queue.
+        if [ ! -e "$queue" ] && [ ! -L "$queue" ]; then
+            continue
+        fi
+        pending=$(find "$queue" ! -type d -print -quit) || return 2
+        [ -z "$pending" ] || return 1
+    done
 }
 
 # Wait for existing SMTP workers to finish after closing the listeners.

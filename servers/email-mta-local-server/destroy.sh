@@ -22,13 +22,17 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # A previously stopped container can still have queued mail in its writable layer.
 if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
-    for queue in maildrop incoming active deferred hold corrupt; do
-        if ! docker cp "$CONTAINER_NAME:/var/spool/postfix/$queue/." - |
-            tar -tvf - | awk 'substr($0, 1, 1) != "d" { pending = 1 } END { exit pending }'; then
-            echo "Error: could not verify that the Postfix $queue queue is empty. Container kept." >&2
-            exit 1
-        fi
-    done
+    # List the parent once because a failed startup may leave some queues absent.
+    if ! docker cp "$CONTAINER_NAME:/var/spool/." - | tar -tf - | awk '
+        { sub(/^\.\//, ""); sub(/^spool\//, "") }
+        $0 == "postfix" { pending = 1 }
+        /^postfix\/(maildrop|incoming|active|deferred|hold|corrupt)(\/|$)/ &&
+            !/\/$/ { pending = 1 }
+        END { exit pending }
+    '; then
+        echo 'Error: the Postfix queue contains files or could not be verified. Container kept.' >&2
+        exit 1
+    fi
 
     # Remove the container
     echo "Removing container '$CONTAINER_NAME'..."
