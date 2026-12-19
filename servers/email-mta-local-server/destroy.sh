@@ -17,25 +17,18 @@ if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
     done
 fi
 
-# Stop the unit even if it is currently waiting to restart after a failure.
-if command -v systemctl >/dev/null && [ "$(systemctl show --property=LoadState --value mail-server.service 2>/dev/null || true)" = "loaded" ]; then
-    echo "Stopping mail-server.service..."
-    if [ "$(id -u)" -eq 0 ]; then
-        systemctl stop mail-server.service
-    else
-        sudo systemctl stop mail-server.service
-    fi
-fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$SCRIPT_DIR/stop.sh"
 
-# Check if the container exists
-if docker ps -a --format '{{.Names}}' | grep -q "^$CONTAINER_NAME$"; then
-    echo "Container '$CONTAINER_NAME' exists."
-    
-    # Stop the container if it is running
-    if docker ps --format '{{.Names}}' | grep -q "^$CONTAINER_NAME$"; then
-        echo "Stopping container '$CONTAINER_NAME'..."
-        docker stop "$CONTAINER_NAME"
-    fi
+# A previously stopped container can still have queued mail in its writable layer.
+if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    for queue in maildrop incoming active deferred hold corrupt; do
+        if ! docker cp "$CONTAINER_NAME:/var/spool/postfix/$queue/." - |
+            tar -tvf - | awk 'substr($0, 1, 1) != "d" { pending = 1 } END { exit pending }'; then
+            echo "Error: could not verify that the Postfix $queue queue is empty. Container kept." >&2
+            exit 1
+        fi
+    done
 
     # Remove the container
     echo "Removing container '$CONTAINER_NAME'..."

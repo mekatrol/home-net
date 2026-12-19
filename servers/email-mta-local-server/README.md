@@ -23,11 +23,35 @@ Verify `findmnt /mnt/unraid-mail` before starting. Only one mail server should w
 5. Create your real users and aliases. The image copies the example `users.csv` and `add_users.sh` to the SSH user's home; the sample CSV is not production data. Populate the container's CSV securely and run the script there, then remove the plaintext CSV. Do not commit passwords to the repository or image. Existing IMAP accounts and aliases are not restored automatically. `add_users.sh` constructs SQL from CSV without escaping; use it only with trusted inputs or use a safer account provisioning method.
 6. Test the new configuration before relying on it: check services and Postfix/Dovecot logs, sign into Roundcube, send and receive messages, exercise aliases and catch-all routes, and verify upstream queued mail. LMTP and NFS have not been integration-tested with this Unraid deployment. A functioning container is not proof that incoming delivery works.
 
+## Recipient blacklist
+
+The checked-in `recipient-blacklist.csv` is a sample. On the Docker host, copy it to a dedicated directory outside the checkout, such as `/etc/mail-server/policy`. Replace the example rows in the host copy with your rules and restrict who can read and edit it.
+
+```csv
+type,domain,local_part
+exact,example.com,newsletter
+regex,example.com,^promo-[0-9]+$
+```
+
+Each row matches one domain and either an exact local part or a POSIX extended regular expression. Matching is ASCII case-insensitive. Anchor a regex with `^` and `$` to match the entire local part. Quote CSV fields that contain commas. Leave only the header for an empty list.
+
+Use `MAIL_POLICY_DIR=/etc/mail-server/policy` alongside your existing `create.sh` settings. This mounts the directory read-only and compiles the CSV at container startup. Leave the variable unset when you have no policy directory. On an existing persistent installation, use `destroy.sh` and then `create.sh` to install the new image and mount. Afterward, update the host CSV and run `sudo systemctl restart mail-server.service` to apply changes without a rebuild. Invalid configuration stops startup. Check `docker logs mail-server` if a restart fails.
+
+Postfix uses the original SMTP recipient it received from the upstream relay. Dovecot delivers matches to the resolved mailbox's `Junk` folder and creates that folder if needed. Set Roundcube to use the same folder for Junk. Test with an exact match, a regex match, an unmatched catch-all address, and a Bcc to a matching address. Also test two recipients in one SMTP transaction to confirm each delivery uses its own original address.
+
 ## Startup after reboot
 
 Docker restart policy is disabled so Docker cannot start mail while the NAS is unmounted. `create.sh` installs, enables and starts the included systemd service (using `sudo` when necessary). The service requires `/mnt/unraid-mail` and verifies the NFS source before starting. Re-running `create.sh` reuses a container only if its mounts, network, IP and restart policy match; it does not rebuild or replace a running container. After editing the Dockerfile, use `destroy.sh` and `create.sh` to rebuild the image.
 
-`destroy.sh` stops the service automatically; stop it yourself before manually recreating the container. Check `findmnt /mnt/unraid-mail`, `docker logs mail-server`, and `systemctl status mail-server.service` after a reboot. Test reboot and NAS outage recovery before relying on the setup. If the installed systemd unit changes while already active, the updated unit takes effect next time it is restarted.
+Check `findmnt /mnt/unraid-mail`, `docker logs mail-server`, and `systemctl status mail-server.service` after a reboot. Test reboot and NAS outage recovery before relying on the setup. If the installed systemd unit changes while already active, the updated unit takes effect next time it is restarted.
+
+## Drain and stop before a rebuild
+
+Run `./stop.sh` on the Docker host for a standalone shutdown. `bash ./destroy.sh` calls the same script before removing the container and image. Use the same host account and Docker context you use for `create.sh`.
+
+The script closes Postfix's SMTP and submission listeners and leaves queue processing, Dovecot and PostgreSQL available for mail already accepted. The upstream SMTP relay can queue new inbound mail during downtime. After the local queue drains, the script stops Postfix, restores its listener configuration for the next start, stops Dovecot and PostgreSQL, and stops the host service and container.
+
+The default drain window is 300 seconds. Use `MAIL_DRAIN_TIMEOUT=600 bash ./destroy.sh` for a longer window. If mail remains queued, the script restores SMTP and keeps the container. Check `docker exec mail-server postqueue -p`, resolve or release the pending mail, and retry. If the container was already stopped, `destroy.sh` checks its spool before removing it. The Postfix spool lives in the container, so this guard also applies to deferred and held messages.
 
 ## Mail import and backup
 

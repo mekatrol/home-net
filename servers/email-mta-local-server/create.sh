@@ -17,6 +17,7 @@ set -euo pipefail
 # ADDITIONAL_MY_NETWORKS="192.168.0.0/24" \
 # RELAY_HOST="192.168.10.1" \
 # INITIALIZE_MAIL_DB="yes" \
+# MAIL_POLICY_DIR="/etc/mail-server/policy" \
 # ./create.sh
 
 # Check required arguments
@@ -115,6 +116,23 @@ CONTAINER_HOST_NAME="$HOSTNAME"
 # The lets encrypt volume
 LETS_ENCRYPT_VOLUME="/data/etc-letsencrypt:/etc/letsencrypt"
 
+# Mount the directory so the host can replace the CSV atomically between restarts.
+MAIL_POLICY_DIR="${MAIL_POLICY_DIR:-}"
+policy_mount=()
+if [ -n "$MAIL_POLICY_DIR" ]; then
+    if [[ "$MAIL_POLICY_DIR" != /* || "$MAIL_POLICY_DIR" == *','* ]] ||
+       [ ! -f "$MAIL_POLICY_DIR/recipient-blacklist.csv" ]; then
+        echo 'Error: MAIL_POLICY_DIR must be an absolute directory path containing recipient-blacklist.csv.' >&2
+        exit 1
+    fi
+    MAIL_POLICY_DIR=$(realpath -e -- "$MAIL_POLICY_DIR")
+    if [[ "$MAIL_POLICY_DIR" == *','* ]]; then
+        echo 'Error: the resolved MAIL_POLICY_DIR path must not contain a comma.' >&2
+        exit 1
+    fi
+    policy_mount=(--mount "type=bind,src=$MAIL_POLICY_DIR,dst=/run/mail-policy,readonly")
+fi
+
 # Never write mail to an unmounted local directory.
 MAIL_MOUNT="${MAIL_MOUNT:-/mnt/unraid-mail}"
 if [ "$MAIL_MOUNT" != /mnt/unraid-mail ]; then
@@ -167,6 +185,12 @@ else
     echo "Image '$IMAGE_NAME' already exists."
 fi
 
+if [ -n "$MAIL_POLICY_DIR" ] &&
+   [ "$(docker image inspect -f '{{index .Config.Labels "mail-server.recipient-blacklist"}}' "$IMAGE_NAME")" != 1 ]; then
+    echo 'Error: rebuild the mail-server image to enable the recipient blacklist. See README.md.' >&2
+    exit 1
+fi
+
 # Numeric IDs must continue to match existing Maildir ownership.
 mail_ids=$(docker run --rm --network none --entrypoint id "$IMAGE_NAME" -u "$DB_READER_NAME")
 mail_gid=$(docker run --rm --network none --entrypoint id "$IMAGE_NAME" -g "$DB_READER_NAME")
@@ -187,6 +211,11 @@ if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
     existing_db=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$CONTAINER_NAME")
     existing_ip=$(docker inspect -f '{{with index .NetworkSettings.Networks "docker-network"}}{{.IPAddress}}{{end}}' "$CONTAINER_NAME")
     existing_restart=$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$CONTAINER_NAME")
+    existing_policy=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/run/mail-policy"}}{{.Source}}:{{.RW}}{{end}}{{end}}' "$CONTAINER_NAME")
+    if [ "$existing_policy" != "${MAIL_POLICY_DIR:+$MAIL_POLICY_DIR:false}" ]; then
+        echo 'Error: existing mail-server container has a different policy mount. Recreate it to change MAIL_POLICY_DIR.' >&2
+        exit 1
+    fi
     if [ "$existing_mail" != "$MAIL_MOUNT" ] || [ "$existing_db" != mail-server-postgres ] || \
        [ "$existing_ip" != "$CONTAINER_IP_ADDR" ] || [ "$existing_restart" != no ]; then
         echo 'Error: existing mail-server container has different storage, IP, network, or restart policy. Inspect it before proceeding.' >&2
@@ -201,6 +230,7 @@ else
         --volume="$LETS_ENCRYPT_VOLUME" \
         --volume="mail-server-postgres:/var/lib/postgresql" \
         --mount="type=bind,src=$MAIL_MOUNT,dst=/home/mail" \
+        "${policy_mount[@]}" \
         "$IMAGE_NAME"
 fi
 

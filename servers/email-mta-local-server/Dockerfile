@@ -85,8 +85,9 @@ RUN apt update && DEBIAN_FRONTEND=noninteractive apt install -y \
     tzdata \
     openssh-server \
     nginx \
+    python3 \
     postfix postfix-pgsql \
-    dovecot-core dovecot-imapd dovecot-pop3d dovecot-pgsql dovecot-lmtpd \
+    dovecot-core dovecot-imapd dovecot-pop3d dovecot-pgsql dovecot-lmtpd dovecot-sieve \
     postgresql-16 postgresql-contrib
 
 RUN rm -rf /var/lib/apt/lists/*
@@ -190,7 +191,7 @@ RUN cat <<EOF > /etc/postfix/transports.cf
 user=$DB_READER_NAME
 password=$DB_READER_PASSWORD
 dbname=$DB_NAME
-query=SELECT CASE WHEN transport = 'virtual:' THEN 'lmtp:unix:private/dovecot-lmtp' ELSE transport END FROM transports WHERE domain = '%s'
+query=SELECT CASE WHEN transport IN ('virtual:', 'lmtp:unix:private/dovecot-lmtp') THEN 'mail-lmtp:unix:private/dovecot-lmtp' ELSE transport END FROM transports WHERE domain = '%s'
 hosts=localhost
 EOF
 
@@ -210,10 +211,6 @@ RUN sed -i '0,/^#  -o smtpd_recipient_restrictions=permit_sasl_authenticated,rej
 RUN sed -i '0,/^#  -o smtpd_relay_restrictions=/s/^#  -o smtpd_relay_restrictions=/  -o smtpd_relay_restrictions=permit_sasl_authenticated,reject_unauth_destination/' /etc/postfix/master.cf
 
 RUN sed -i '0,/^#\s*-o milter_macro_daemon_name=ORIGINATING/ s//  -o milter_macro_daemon_name=ORIGINATING/' /etc/postfix/master.cf
-
-RUN sed -i '/cleanup   unix  n       -       y       -       0       cleanup/c\
-    cleanup   unix  n       -       y       -       0       cleanup\n\
-    -o header_checks=regexp:/etc/postfix/header_checks' /etc/postfix/master.cf
 
 # Careful of the single and double quoted strings in postconf settings (that is deliberate)
 RUN sudo postconf -e "myhostname = $HOSTNAME" && \
@@ -263,8 +260,9 @@ RUN sudo postconf -e 'virtual_alias_maps = pgsql:/etc/postfix/aliases.cf'
 RUN sudo postconf -e 'transport_maps = pgsql:/etc/postfix/transports.cf'
 
 # Clean specified headers
-RUN echo "/^Received:.*with ESMTPSA/ IGNORE\n/^Return-Receipt-To:/ IGNORE\n/^Disposition-Notification-To:/ IGNORE" > /etc/postfix/header_checks  
-RUN sudo postmap /etc/postfix/header_checks
+RUN printf '%s\n' '/^X-Original-To:/ IGNORE' '/^Received:.*with ESMTPSA/ IGNORE' \
+    '/^Return-Receipt-To:/ IGNORE' '/^Disposition-Notification-To:/ IGNORE' > /etc/postfix/header_checks
+RUN postconf -e 'header_checks = regexp:/etc/postfix/header_checks'
 
 # Preserve Dovecot's auth-userdb socket for LMTP and add a separate Postfix SASL socket.
 RUN printf 'service auth {\n  unix_listener /var/spool/postfix/private/auth {\n    mode = 0600\n    user = postfix\n    group = postfix\n  }\n}\n' > /etc/dovecot/conf.d/99-postfix-auth.conf
@@ -311,6 +309,14 @@ RUN echo "driver = pgsql" > /etc/dovecot/dovecot-sql.conf.ext \
 
 # Deliver local transport-map mail through Dovecot LMTP over a Postfix socket.
 RUN printf 'service lmtp {\n  unix_listener /var/spool/postfix/private/dovecot-lmtp {\n    mode = 0600\n    user = postfix\n    group = postfix\n  }\n}\n' > /etc/dovecot/conf.d/99-mail-lmtp.conf
+
+# Preserve the pre-alias envelope recipient on the private Dovecot transport.
+RUN postconf -e 'enable_original_recipient = yes' 'mail-lmtp_destination_recipient_limit = 1' \
+    && postconf -M 'mail-lmtp/unix=mail-lmtp unix - - y - - lmtp flags=O'
+
+LABEL mail-server.recipient-blacklist="1"
+COPY compile-recipient-blacklist.py /usr/local/lib/compile-recipient-blacklist.py
+RUN printf 'protocol lmtp {\n  mail_plugins = $mail_plugins sieve\n}\nplugin {\n  sieve =\n  sieve_before = /etc/dovecot/recipient-blacklist.sieve\n}\n' > /etc/dovecot/conf.d/99-recipient-blacklist.conf
 
 # Create directories for Postfix and Dovecot
 RUN mkdir -p /var/mail/vhosts && chown -R dovecot:dovecot /var/mail/vhosts
@@ -363,6 +369,12 @@ RUN  ln -fs /usr/share/zoneinfo/$TIMEZONE /etc/localtime && \
 
 # Create container startup script
 RUN echo "#!/bin/bash\n\
+    umask 027\n\
+    python3 /usr/local/lib/compile-recipient-blacklist.py /run/mail-policy/recipient-blacklist.csv /etc/dovecot/recipient-blacklist.sieve || exit 1\n\
+    sievec /etc/dovecot/recipient-blacklist.sieve || exit 1\n\
+    chgrp $(id -gn "$DB_READER_NAME") /etc/dovecot/recipient-blacklist.sieve /etc/dovecot/recipient-blacklist.svbin || exit 1\n\
+    chmod 0640 /etc/dovecot/recipient-blacklist.sieve /etc/dovecot/recipient-blacklist.svbin || exit 1\n\
+    umask 022\n\
     sudo service syslog-ng start\n\
     sudo service ssh start\n\
     sudo service postgresql start\n\
